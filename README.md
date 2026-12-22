@@ -44,13 +44,13 @@ The Python hooks need Python 3.10 or newer and install nothing else.
 | --- | --- | --- |
 | [`comment-budget`](#comment-budget) | more comment and docstring lines than the budget | every `.py` file |
 | [`one-export`](#one-export) | a second public top-level class or function | `.py` files outside `tests/`, `docs/`, `examples/`, `scripts/` |
-| [`no-django-signals`](#no-django-signals) | an import of a Django signal module | the same |
+| [`no-django-signals`](#no-django-signals) | an import of a Django signal module or signal | the same |
 | [`pinned-actions`](#pinned-actions) | a `uses:` without a commit SHA and its version | workflows and every `action.yml` |
-| [`check-changelog`](#check-changelog) | a repeated heading, section or entry; lost entries | `CHANGELOG.md` |
-| [`forbid-local-paths`](#text-guards) | a path into a home directory, or the maintainer's username | every text file |
+| [`check-changelog`](#check-changelog) | a missing, repeated or misplaced heading, section or entry | `CHANGELOG.md` |
+| [`forbid-local-paths`](#text-guards) | a `/Users` or `/private/tmp` path, or the maintainer's username | every text file |
 | [`forbid-plan-labels`](#text-guards) | an internal work-item id | every text file |
 | [`forbid-marker-glyphs`](#text-guards) | emoji and marker glyphs | every text file |
-| [`forbid-mypy-type-ignore`](#text-guards) | a mypy-style ignore comment | as `one-export` |
+| [`forbid-mypy-type-ignore`](#text-guards) | a mypy-style ignore comment | `.py` and `.pyi` files outside the same folders |
 
 ### comment-budget
 
@@ -66,13 +66,27 @@ shop/cart.py:12: function total has 4 comment and docstring lines, and the budge
 
 Not counted:
 
-- directives, such as `# noqa`, `# pragma`, `# ty:`, `# fmt:` and a `# v1.2.3`
-  pin;
+- directives in the form a tool reads: `# noqa` with or without codes,
+  `# pragma:`, the two type-checker `ignore` comments, the `# fmt:`, `# isort:`
+  and `# ruff:` actions, a `# v1.2.3` pin and a `--8<--` snippet marker. A reason
+  may follow, opened by `-`, a dash, `(` or `#`; `pragma:` takes any text. Prose
+  that only starts like a directive, such as `# pragmatic choice`, counts;
+- a shebang on the first line, and a `# -*- coding: utf-8 -*-` line on the first
+  two;
 - files under `migrations/` and `.venv/`;
 - a docstring your documentation renders. In a project with a `mkdocs.yml`, that
   is every object a `:::` directive under `docs/` names, and its public members
-  unless `members:` lists them. A re-export is followed to its definition. The
-  comments around the docstring still count.
+  unless `members:` lists them or is `false`. A definition inside a function is
+  never rendered. A re-export is followed to its definition. The comments around
+  the docstring still count.
+
+Limits:
+
+- comments after the last statement of a function are not counted against it;
+- only the first string of a body is its docstring, so a second bare string is
+  not counted;
+- a name re-exported by `from module import *` is not followed, so its docstring
+  counts.
 
 ### one-export
 
@@ -96,11 +110,25 @@ An exemption whose file does not exist fails the hook, so it leaves with the fil
 ### no-django-signals
 
 Package code does its work on the write path rather than in a signal receiver.
-The hook reports every way to reach `django.dispatch` and the signal modules of
-`django.core`, `django.db.models`, `django.db.backends`, `django.contrib.auth`
-and `django.test`: an import of the module, of a name in it, through an attribute
-such as `models.signals`, or by a string given to `import_module`. Signals that are not
-Django's, such as Celery's, are not reported.
+The signal modules are `django.dispatch` and those of `django.core`,
+`django.db.models`, `django.db.backends`, `django.contrib.auth` and
+`django.test`. The hook reports these forms, in any scope:
+
+- an `import` or `from ... import` of a signal module, or of a name in one;
+- an attribute that reaches one from an imported name, such as `models.signals`.
+  A name imported from two places counts as either;
+- a string naming one, given to `__import__`, `import_module` or
+  `import_string`, also under an imported alias. A relative name is resolved
+  against a `package` written as a string;
+- an attribute read from an `import_module` or `import_string` call;
+- the signals reached outside those modules: `user_logged_in`,
+  `user_logged_out` and `user_login_failed` of `django.contrib.auth`; the model
+  signals `django.db.models.base` imports; and `file_changed` and
+  `autoreload_started` of `django.utils.autoreload`.
+
+Two things are not followed: `getattr`, and a name bound by assignment rather
+than by an import, such as `m = models`. Signals that are not Django's, such as
+Celery's, are not reported.
 
 ```yaml
       - id: no-django-signals
@@ -120,8 +148,16 @@ which Dependabot reads:
 ```
 
 A path starting with `./` needs no pin, and a `docker://` image needs its
-`@sha256:` digest. A `uses:` the hook cannot read, such as an alias, or one inside
-`{ }`, is reported rather than passed.
+`@sha256:` digest, in a `uses:` or in the `image:` of a Docker `action.yml`. A
+`uses:` the hook cannot read is reported rather than passed: an alias, one inside
+`{ }` or `[ ]`, or a key written as `? uses` or with escapes.
+
+Limits, because the hook reads lines rather than YAML:
+
+- a quoted value that runs over several lines, such as a `run:`, can hold a line
+  that looks like the start of a block, and the steps after it are then not read.
+  Keep a quoted value on one line, or write it as a block with `|`;
+- an `image:` whose value is an alias, or is on another line, is not seen.
 
 ### check-changelog
 
@@ -130,19 +166,31 @@ merges them without a conflict and files the entry under a published version.
 In a [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) file, the hook
 reports:
 
+- a file with no `## [version]` heading at all;
 - a version heading that appears twice;
+- versions not listed newest first, compared by their release numbers, so a
+  pre-release suffix is not ordered;
+- `[Unreleased]` below a release;
 - a `###` section that appears twice in one version;
-- an entry that appears twice, byte for byte;
+- an entry that appears twice, byte for byte, whether `-` or `*` opens it;
+- no `[Unreleased]` heading, when `HEAD` had one;
+- an entry that was under `[Unreleased]` in `HEAD` and is now under a version
+  `HEAD` already had;
 - `[Unreleased]` with entries in `HEAD` and none now, when no version was added.
-  In a repository that releases several modules, a new `module/vX.Y.Z` tag under
-  `## Adapters` counts as a version.
 
-The last one compares with `HEAD`, so it works at commit time. In CI the file is
-`HEAD`, and only the first three can fail.
+In a repository that releases several modules, a new `module/vX.Y.Z` tag under
+`## Adapters` counts as a release, so the last two do not fail on that commit.
+An entry reworded as it moves is seen only by the last one.
+
+The last three compare with `HEAD`, so they work at commit time. In CI the file
+is `HEAD`, and they cannot fail.
 
 ### Text guards
 
-These are patterns, and pre-commit prints the lines that match. The labels and
+These are patterns, and pre-commit prints the lines that match.
+`forbid-local-paths` matches three things: `/Users` and `/private/tmp`, each
+followed by a slash, and the maintainer's username. It does not match `/home`,
+which is part of ordinary URLs, or `/tmp`. The labels and
 the username are those of the repositories the guards were written for. To use
 other ones, override `entry` with your own pattern:
 

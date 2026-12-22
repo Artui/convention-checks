@@ -30,6 +30,13 @@ DIGEST = "docker://alpine@sha256:" + "a" * 64
         '- name: "reads \\"{uses: x} literally"',
         "- run: echo refuses: nothing",
         "reuses: actions/checkout@v7",
+        "# [uses: actions/checkout@v7]",
+        "# {? uses}",
+        "branches: [main]",
+        "? used",
+        '"a\\tkey": x',
+        'run: echo "us\\x65s: x"',
+        "image: docker://alpine",
     ],
 )
 def test_a_pinned_or_unrelated_line_passes(report: Report, line: str) -> None:
@@ -65,7 +72,7 @@ def test_a_pin_without_its_full_version(report: Report, comment: str) -> None:
     assert "end the line with '# vX.Y.Z'" in line
 
 
-@pytest.mark.parametrize("tag", ["", ":3.20", "@sha256:abc"])
+@pytest.mark.parametrize("tag", ["", ":3.20", "@sha256:abc", "@sha256:" + "a" * 65])
 def test_an_image_without_a_digest(report: Report, tag: str) -> None:
     (line,) = report(pinned_actions, {"action.yml": f"- uses: docker://alpine{tag}\n"})
     assert line.startswith(f"action.yml:1: docker://alpine{tag} names an image")
@@ -85,6 +92,16 @@ def test_an_image_without_a_digest(report: Report, tag: str) -> None:
         f"- {{uses: {PINNED}}}",
         f'- {{name: "a #1", "uses": {PINNED}}}',
         f"- {{name: don't, uses: {PINNED}}}",
+        "steps: [uses: a/b@v4]",
+        "steps: [ 'uses': a/b@v4 ]",
+        "? uses",
+        "- ? uses  # why",
+        "? 'uses'",
+        "- {? uses: a/b@v4}",
+        '- "us\\x65s": a/b@v4',
+        '"\\u0075ses": a/b@v4',
+        '? "us\\x65s"',
+        '- {name: a, "us\\x65s": a/b@v4}',
     ],
 )
 def test_a_form_that_cannot_be_read_is_not_a_pass(report: Report, line: str) -> None:
@@ -134,3 +151,41 @@ def test_an_empty_reference_is_not_a_pass(report: Report) -> None:
 def test_a_step_after_a_block_is_read(report: Report, text: str, number: int) -> None:
     (line,) = report(pinned_actions, {"ci.yml": text})
     assert line.startswith(f"ci.yml:{number}: 'a/b@v1' is not a commit SHA")
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "  image: {}",
+        "  image: '{}'",
+        '  image: "{}"  # why',
+        "  'image': {}",
+        "  image: &i {}",
+        "- image: {}",
+        "runs: {{using: docker, image: {}}}",
+    ],
+)
+@pytest.mark.parametrize("name", ["action.yml", "shop/action.yaml"])
+def test_a_docker_action_image(report: Report, form: str, name: str) -> None:
+    pinned = {name: f"runs:\n{form.format(DIGEST)}\n"}
+    assert report(pinned_actions, pinned) == []
+    (line,) = report(pinned_actions, {name: f"runs:\n{form.format('docker://alpine:3')}\n"})
+    assert line.startswith(f"{name}:2: docker://alpine:3 names an image")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "  image: Dockerfile",
+        "  # image: docker://alpine",
+        "  image:",
+        "  base-image: docker://alpine",
+    ],
+)
+def test_what_is_not_a_docker_image_reference(report: Report, line: str) -> None:
+    assert report(pinned_actions, {"action.yml": f"runs:\n{line}\n"}) == []
+
+
+def test_a_quoted_value_over_several_lines_can_hide_a_step(report: Report) -> None:
+    text = 'steps:\n  - run: "one\nx: |\n      two"\n  - uses: a/b@v1\n'
+    assert report(pinned_actions, {"ci.yml": text}) == []

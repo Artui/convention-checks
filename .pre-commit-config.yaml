@@ -75,7 +75,7 @@ repos:
 
       - id: forbid-local-paths
         name: 'no local paths or usernames: write a path relative to the repository'
-        entry: "/Users/|arturveres"
+        entry: "/Users/|/private/tmp/|arturveres"
         language: pygrep
         types: [text]
         exclude: '^\.pre-commit-(config|hooks)\.yaml$'
@@ -96,7 +96,7 @@ repos:
 
       - id: forbid-mypy-type-ignore
         name: 'no mypy-style ignore comments: ty reads ''# ty: ignore[rule]'''
-        entry: '(?<!`)# type:\s*ignore'
+        entry: '(?<!`)#\s*type:\s*ignore'
         language: pygrep
-        types: [python]
+        types_or: [python, pyi]
         exclude: '(^|/)(tests|docs|examples|scripts)/'

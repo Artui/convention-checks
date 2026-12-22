@@ -6,7 +6,7 @@ import tokenize
 from pathlib import Path
 
 _DIRECTIVE = re.compile(r"^:::\s+([\w.]+)\s*$")
-_MEMBERS = re.compile(r"\s+members:\s*(\[.*\])?\s*$")
+_MEMBERS = re.compile(r"\s+members:\s*(\[.*\]|false|False)?(?:\s+#.*)?\s*$")
 _MEMBER = re.compile(r"\s+-\s+\w+")
 _MAX_REEXPORTS = 8
 
@@ -79,7 +79,7 @@ class RenderedDocstrings:
 
 
 def _members(lines: list[str], start: int) -> set[str] | None:
-    """The names a directive's ``members:`` option lists, or None when it lists none."""
+    """The members a directive limits itself to, ``false`` being none, or None for all."""
     members: set[str] | None = None
     for index in range(start, len(lines)):
         line = lines[index]
@@ -87,7 +87,8 @@ def _members(lines: list[str], start: int) -> set[str] | None:
             break
         option = _MEMBERS.match(line)
         if option:
-            members = set(re.findall(r"\w+", option[1] or ""))
+            listed = option[1] if option[1] and option[1].startswith("[") else ""
+            members = set(re.findall(r"\w+", listed))
             for item in lines[index + 1 :]:
                 if not _MEMBER.match(item):
                     break

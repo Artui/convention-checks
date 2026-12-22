@@ -47,6 +47,19 @@ def test_listed_members_are_the_only_ones(tmp_path: Path, members: str) -> None:
     assert not rendered.shows("shop.Cart.total")
 
 
+@pytest.mark.parametrize("value", ["false", "False", "false  # the class alone"])
+def test_members_false_lists_none(tmp_path: Path, value: str) -> None:
+    rendered = _rendered(tmp_path, f"::: shop.Cart\n    options:\n      members: {value}\n")
+    assert rendered.shows("shop.Cart")
+    assert not rendered.shows("shop.Cart.add")
+    assert not rendered.shows("shop.Cart.false")
+
+
+def test_members_true_lists_none_of_them_apart(tmp_path: Path) -> None:
+    rendered = _rendered(tmp_path, "::: shop.Cart\n    options:\n      members: true\n")
+    assert rendered.shows("shop.Cart.add")
+
+
 @pytest.mark.parametrize("after", ["\n", "Text.\n"])
 def test_the_options_of_one_directive_end_with_it(tmp_path: Path, after: str) -> None:
     page = f"::: shop.Cart\n{after}::: shop.Order\n    members: [pay]\n"

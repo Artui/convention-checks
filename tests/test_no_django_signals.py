@@ -68,6 +68,85 @@ def test_a_signal_reached_through_another_module(report: Report, source: str) ->
     assert [line.split(":")[1] for line in lines] == [str(len(source.splitlines()))]
 
 
+@pytest.mark.parametrize(
+    ("source", "name"),
+    [
+        (
+            "from django.utils.autoreload import file_changed",
+            "django.utils.autoreload.file_changed",
+        ),
+        (
+            "from django.utils import autoreload\nautoreload.autoreload_started.connect(f)",
+            "django.utils.autoreload.autoreload_started",
+        ),
+        (
+            "from django.db.models.base import class_prepared",
+            "django.db.models.base.class_prepared",
+        ),
+        ("from django.db.models.base import pre_init", "django.db.models.base.pre_init"),
+        ("from django.db.models.base import post_init", "django.db.models.base.post_init"),
+        ("from django.db.models.base import pre_save", "django.db.models.base.pre_save"),
+        ("from django.db.models.base import post_save", "django.db.models.base.post_save"),
+        (
+            "from django.db import models\ndef f():\n    from pydantic_ai import models\n"
+            "models.signals.post_save.connect(f)",
+            "django.db.models.signals",
+        ),
+        (
+            "from pydantic_ai import models\ndef f():\n    from django.db import models\n"
+            "    models.signals.post_save.connect(f)",
+            "django.db.models.signals",
+        ),
+        ("import_module(name='django.dispatch')", "django.dispatch"),
+        ("__import__(name='django.dispatch')", "django.dispatch"),
+        ("import_string(dotted_path='django.core.signals')", "django.core.signals"),
+        ("import_module('.signals', 'django.db.models')", "django.db.models.signals"),
+        ("import_module('..signals', package='django.db.models.base')", "django.db.models.signals"),
+        ("import_module(name='.dispatch', package='django')", "django.dispatch"),
+        ("import_module('.', 'django.dispatch')", "django.dispatch"),
+        ("import_module('django.db.models').signals", "django.db.models.signals"),
+        (
+            "importlib.import_module('django.db.models').signals.post_save",
+            "django.db.models.signals",
+        ),
+        (
+            "import_string('django.db.models').signals.post_save",
+            "django.db.models.signals",
+        ),
+        (
+            "from importlib import import_module as load\nload('django.dispatch')",
+            "django.dispatch",
+        ),
+        (
+            "from importlib import import_module as load\nload('django.db.models').signals",
+            "django.db.models.signals",
+        ),
+        (
+            "from django.utils.module_loading import import_string as load\n"
+            "load('django.core.signals.setting_changed')",
+            "django.core.signals",
+        ),
+    ],
+)
+def test_a_form_that_hides_the_name(report: Report, source: str, name: str) -> None:
+    lines = report(no_django_signals, {"a.py": source})
+    assert [line.split(":")[1] for line in lines] == [str(len(source.splitlines()))]
+    assert f"uses {name}" in lines[0]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "getattr(models, 'signals')",
+        "from django.db import models\ngetattr(models, 'signals').post_save.connect(f)",
+        "from django.db import models\nm = models\nm.signals.post_save.connect(f)",
+        "m = import_module('django.db.models')\nm.signals.post_save.connect(f)",
+    ],
+)
+def test_what_is_not_followed(report: Report, source: str) -> None:
+    assert report(no_django_signals, {"a.py": source}) == []
+
+
 def test_each_line_is_reported_once_in_order(report: Report) -> None:
     source = (
         "def late():\n"
@@ -96,6 +175,14 @@ def test_each_line_is_reported_once_in_order(report: Report) -> None:
         "signals.post_save\nother().signals",
         "import_module(name)\nimport_module()\nload('django.dispatch')\nload[0]('django.dispatch')",
         "NAME = 'django.dispatch'",
+        "from django.utils import autoreload\nautoreload.run_with_reloader(f)",
+        "from django.db.models.base import Model",
+        "import_module('.signals', 'shop')\nimport_module('.signals', __package__)",
+        "import_module('.signals')\nimport_string('.signals', 'django.db.models')",
+        "__import__('django.db.models').signals",
+        "from shop.loader import load\nload('django.dispatch')",
+        "from django.db import models\nmodels[0].signals",
+        "import_module('..django.dispatch', __package__)",
     ],
 )
 def test_what_is_not_a_django_signal(report: Report, source: str) -> None:

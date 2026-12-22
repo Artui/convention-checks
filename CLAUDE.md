@@ -28,12 +28,19 @@ consumer, on whatever Python runs pre-commit there, from 3.10 up.
   these rules, so a message says what is wrong and what to do, and `run_hook` adds
   the path and line. A pygrep hook cannot print a message, so its `name` says what
   to do.
-- **The patterns of the pygrep hooks are fixed.** They match what every consumer
-  used before. pygrep matches bytes, so the glyphs are an alternation: in a
+- **The patterns of the pygrep hooks are fixed**, not configured by flags. They
+  start from the ones consumers used before and differ in three places. One
+  consumer also forbids a label of its own, which is not here.
+  `forbid-local-paths` also matches `/private/tmp` followed by a slash.
+  `forbid-mypy-type-ignore` also matches the comment written without its space,
+  and reads `.pyi` files. pygrep matches bytes, so the glyphs are an alternation: in a
   character class, each byte of a glyph would match on its own and flag ordinary
   punctuation.
 - **`pinned-actions` reads lines, not YAML**, because the standard library has no
-  YAML parser. When a form is unclear it reports it. Do not make it guess.
+  YAML parser. When a form is unclear it reports it. Do not make it guess. Two
+  forms get past it, and the README lists both: a quoted value over several
+  lines whose inner line opens a block hides the steps after it, and an `image:`
+  given by an alias or on another line is not seen.
 - **`comment-budget` counts rendered docstrings as free**, because they are the
   API reference. `RenderedDocstrings` follows re-exports to the definition, so a
   page may name the public import path.

@@ -10,7 +10,22 @@ from pathlib import Path
 from convention_checks.rendered_docstrings import RenderedDocstrings
 from convention_checks.run_hook import run_hook
 
-_DIRECTIVE = re.compile(r"#\s*(noqa|pragma|type:|ty:|fmt:|isort:|ruff:|v\d|!|--8<--)")
+_CODES = r"(?::\s*[A-Z]+\d+(?:[, ]+[A-Z]+\d+)*)?"
+_RULES = r"\[[^\]]*\]"
+# Only the forms a tool reads, each with a reason opened by punctuation: anything else is prose.
+_DIRECTIVE = re.compile(
+    r"#\s*(?:pragma:.*|(?:"
+    rf"noqa{_CODES}"
+    rf"|(?:type|ty):\s*ignore(?:{_RULES})?"
+    r"|fmt:\s*(?:off|on|skip)"
+    r"|isort:\s*(?:skip_file|skip|off|on|split|assignments|unique-list|unique-tuple|list|dict|set"
+    r"|tuple|dont-add-imports?(?::.*)?)"
+    rf"|ruff:\s*(?:noqa{_CODES}|isort:\s*\w+|(?:disable|enable|ignore|file-ignore){_RULES})"
+    r"|v\d+(?:\.\d+)+(?:-[\w.]+)?"
+    r"|--8<--(?:\s+(?:\[[^\]]*\]|\"[^\"]*\"|'[^']*'))?"
+    r")(?:\s+[-\u2014(#].*)?\s*)"
+)
+_CODING = re.compile(r"#.*-\*-.*coding[:=]\s*[-\w.]+.*-\*-\s*")
 _SKIPPED_DIRECTORIES = {"migrations", ".venv"}
 _CLASS_BUDGET = 3
 _FUNCTION_BUDGET = 1
@@ -48,7 +63,7 @@ def _check(
     comments = [
         token.start[0]
         for token in tokenize.generate_tokens(io.StringIO(source).readline)
-        if token.type == tokenize.COMMENT and not _DIRECTIVE.match(token.string)
+        if token.type == tokenize.COMMENT and not _is_directive(token)
     ]
 
     def shown(name: str) -> bool:
@@ -68,7 +83,7 @@ def _check(
     definitions = _definitions(tree)
     first_lines = {node: _first_line(node, set(comments)) for node in definitions}
     owned = {
-        node: set() if shown(f"{module}.{name}") else _docstring(node)
+        node: set() if name and shown(f"{module}.{name}") else _docstring(node)
         for node, name in definitions.items()
     }
     for line in comments:
@@ -89,6 +104,16 @@ def _check(
             )
 
 
+def _is_directive(token: tokenize.TokenInfo) -> bool:
+    """A shebang and a coding line are read only at the very top of a file."""
+    line, column = token.start
+    if column == 0 and line == 1 and token.string.startswith("#!"):
+        return True
+    if column == 0 and line <= 2 and _CODING.fullmatch(token.string):
+        return True
+    return bool(_DIRECTIVE.fullmatch(token.string))
+
+
 def _is_text(node: ast.stmt) -> bool:
     return (
         isinstance(node, ast.Expr)
@@ -104,13 +129,15 @@ def _docstring(node: ast.Module | _Definition) -> set[int]:
     return set()
 
 
-def _definitions(node: ast.AST, prefix: str = "") -> dict[_Definition, str]:
-    """Every class and function with its qualified name, an outer one before its inner ones."""
-    found: dict[_Definition, str] = {}
+def _definitions(node: ast.AST, prefix: str | None = "") -> dict[_Definition, str | None]:
+    """Every class and function, outer first, with its dotted name unless a function holds it."""
+    found: dict[_Definition, str | None] = {}
     for child in ast.iter_child_nodes(node):
         if isinstance(child, _Definition):
-            found[child] = prefix + child.name
-            found |= _definitions(child, f"{prefix}{child.name}.")
+            name = None if prefix is None else prefix + child.name
+            found[child] = name
+            inner = f"{name}." if name and isinstance(child, ast.ClassDef) else None
+            found |= _definitions(child, inner)
         else:
             found |= _definitions(child, prefix)
     return found

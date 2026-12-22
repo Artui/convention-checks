@@ -69,21 +69,93 @@ def test_within_budget(report: Report, source: str) -> None:
 @pytest.mark.parametrize(
     "directive",
     [
+        "# noqa",
         "# noqa: E501",
+        "# noqa:E501,F401",
+        "# noqa: BLE001 - reported below",
+        "# noqa: BLE001 \u2014 the backstop",
+        "# noqa: B904 -- the case",
+        "# noqa: F401  (reached below)",
+        "# noqa: E501  # ty: ignore[x]",
         "# pragma: no cover",
         "# type: ignore",
-        "# ty: ignore[x]",
+        "#type:ignore[arg-type]",
+        "# ty: ignore",
+        "# ty: ignore[x, y] - the refusal under test",
         "# fmt: off",
-        "# isort: skip",
-        "# ruff: noqa",
+        "# fmt: skip",
+        "# isort: skip_file",
+        "# isort:skip",
+        "# isort: dont-add-imports",
+        "# ruff: noqa: E501",
+        "# ruff: isort: off",
+        "# ruff: disable[E501]",
         "# v1.2.3",
-        "#!/usr/bin/env python",
+        "# v1.2",
         "# --8<-- [start:x]",
+        '# --8<-- "docs/x.py"',
     ],
 )
 def test_a_directive_does_not_count(report: Report, directive: str) -> None:
     source = f"{directive}\ndef f():\n    {directive}\n    {directive}\n    return 1\n"
     assert report(comment_budget, {"a.py": source}) == []
+
+
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "# noqa is needed since",
+        "# noqa: the reason",
+        "# pragmatic choice: x",
+        "# type: the kind of thing",
+        "# type: ignored by the server",
+        "# ty: the checker",
+        "# fmt: the format",
+        "# isort: sorts these",
+        "# isort: set the order first",
+        "# ruff: would object",
+        "# v2 of the API returns",
+        "# v1.2 of the API returns",
+        "# ! careful prose",
+        "# !careful",
+        "#!/usr/bin/env python",
+        "# --8<-- marks a snippet",
+        "# -*- coding: utf-8 -*-",
+    ],
+)
+def test_prose_that_opens_like_a_directive_counts(report: Report, prose: str) -> None:
+    source = f"def f():\n    {prose}\n    {prose}\n    return 1\n"
+    (line,) = report(comment_budget, {"a.py": source})
+    assert line.startswith("a.py:1: function f has 2 comment")
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "#!/usr/bin/env python\n",
+        "# -*- coding: utf-8 -*-\n",
+        "#!/usr/bin/env python\n# -*- coding: utf-8 -*-\n",
+    ],
+)
+def test_the_lines_only_an_interpreter_reads(report: Report, header: str) -> None:
+    assert report(comment_budget, {"a.py": f"{header}x = 1\n"}) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def f():  #!/usr/bin/env python\n    # one\n    return 1\n",
+        "x = 1\n\n# -*- coding: utf-8 -*-\n# one\ndef f(): ...\n",
+    ],
+)
+def test_the_same_text_elsewhere_counts(report: Report, source: str) -> None:
+    (line,) = report(comment_budget, {"a.py": source})
+    assert "function f has 2 comment" in line
+
+
+def test_a_shebang_below_the_first_line_counts(report: Report) -> None:
+    (line,) = report(comment_budget, {"a.py": "\n#!/usr/bin/env python\nx = 1\n"})
+    assert line.startswith("a.py:1: module header of 1 ")
 
 
 @pytest.mark.parametrize("path", ["shop/migrations/0001.py", ".venv/lib/a.py"])
@@ -147,3 +219,54 @@ def test_the_nearest_mkdocs_project_is_the_one_read(report: Report) -> None:
         "inner/shop/cart.py": f"def total():\n{LONG}",
     }
     assert len(report(comment_budget, files, "inner/shop/cart.py")) == 1
+
+
+@pytest.mark.parametrize(
+    "outer",
+    ["def total():\n", "async def total():\n", "class Cart:\n    def add(self):\n"],
+)
+def test_a_definition_inside_a_function_is_never_rendered(report: Report, outer: str) -> None:
+    pad = "    " * (2 if outer.startswith("class") else 1)
+    body = "".join(f"{pad}    {line}\n" for line in ('"""One.', "Two.", '"""'))
+    source = f"{outer}{pad}def inner():\n{body}{pad}class Inner:\n{body}"
+    source += f"{pad}    x = 1  # four\n"
+    lines = report(comment_budget, SHOP | {"shop/cart.py": source}, "shop/cart.py")
+    assert [line.split()[2] for line in lines] == ["inner", "Inner"]
+
+
+def test_a_rendered_module_renders_nothing_inside_a_function(report: Report) -> None:
+    source = 'def total():\n    def inner():\n        """One.\n        """\n'
+    source += "    class Inner:\n        def add(self):\n"
+    source += '            """One.\n            """\n'
+    files = SHOP | {"docs/api.md": "::: shop.cart\n", "shop/cart.py": source}
+    lines = report(comment_budget, files, "shop/cart.py")
+    assert [line.split()[2] for line in lines] == ["inner", "add"]
+
+
+def test_members_false_renders_the_object_alone(report: Report) -> None:
+    files = SHOP | {
+        "docs/api.md": "::: shop.cart.Cart\n    options:\n      members: false\n",
+        "shop/cart.py": f'class Cart:\n{LONG}\n    def add(self):\n        """One.\n        """\n',
+    }
+    (line,) = report(comment_budget, files, "shop/cart.py")
+    assert line.split()[2] == "add"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def f():\n    return 1\n    # one\n    # two\n",
+        'def f():\n    """One."""\n    """Two."""\n',
+    ],
+)
+def test_what_the_budget_does_not_reach(report: Report, source: str) -> None:
+    assert report(comment_budget, {"a.py": source}) == []
+
+
+def test_a_star_reexport_is_not_followed(report: Report) -> None:
+    files = SHOP | {
+        "docs/api.md": "::: shop.Cart\n",
+        "shop/__init__.py": "from shop.cart import *\n",
+        "shop/cart.py": f"class Cart:\n{LONG}",
+    }
+    assert len(report(comment_budget, files, "shop/cart.py")) == 1

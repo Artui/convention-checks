@@ -19,7 +19,7 @@
 
 - id: no-django-signals
   name: 'no Django signals in package code'
-  description: 'Every way of importing a signal module or a signal; --exempt=PATH adds a file.'
+  description: 'Imports of signal modules and signals, attributes such as models.signals and import_module strings; not getattr or a name bound by assignment. --exempt=PATH adds a file.'
   entry: no-django-signals
   language: python
   types: [python]
@@ -29,7 +29,7 @@
 
 - id: pinned-actions
   name: 'actions are pinned to a commit SHA with a ''# vX.Y.Z'' comment'
-  description: 'Every uses in workflows and composite actions; docker images need a digest.'
+  description: 'Every uses in workflows and composite actions; a docker image, also in a Docker action, needs a digest.'
   entry: pinned-actions
   language: python
   files: '^\.github/workflows/[^/]+\.ya?ml$|(^|/)action\.ya?ml$'
@@ -37,7 +37,7 @@
 
 - id: check-changelog
   name: 'CHANGELOG structure survived the last merge or rebase'
-  description: 'Repeated versions, sections and entries, and entries lost from [Unreleased].'
+  description: 'Missing, repeated or misordered headings, repeated entries, and entries that left [Unreleased].'
   entry: check-changelog
   language: python
   files: '^CHANGELOG\.md$'
@@ -45,8 +45,8 @@
 
 - id: forbid-local-paths
   name: 'no local paths or usernames: write a path relative to the repository'
-  description: 'Absolute paths into a home directory, and the maintainer''s username.'
-  entry: "/Users/|arturveres"
+  description: 'The text /Users/ or /private/tmp/ anywhere in a file, and the maintainer''s username.'
+  entry: "/Users/|/private/tmp/|arturveres"
   language: pygrep
   types: [text]
   exclude: '^\.pre-commit-config\.yaml$'
@@ -70,7 +70,7 @@
 - id: forbid-mypy-type-ignore
   name: 'no mypy-style ignore comments: ty reads ''# ty: ignore[rule]'''
   description: 'For packages checked with ty, which does not need the mypy form.'
-  entry: '(?<!`)# type:\s*ignore'
+  entry: '(?<!`)#\s*type:\s*ignore'
   language: pygrep
-  types: [python]
+  types_or: [python, pyi]
   exclude: '(^|/)(tests|docs|examples|scripts)/'

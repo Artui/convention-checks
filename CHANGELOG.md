@@ -12,16 +12,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`comment-budget`** fails on more comment and docstring lines than a module
-  (0), a class (3) or a function (1) may carry. Docstrings that a mkdocs `:::`
-  page renders are not counted, with re-exports followed.
+  (0), a class (3) or a function (1) may carry. Directives in the form a tool
+  reads are not counted, nor are docstrings that a mkdocs `:::` page renders,
+  with re-exports followed.
 - **`one-export`** fails on a second public top-level class or function in a file.
-- **`no-django-signals`** fails on package code that reaches a Django signal
-  module, however it imports it.
+- **`no-django-signals`** fails on package code that imports a Django signal
+  module or signal, reaches one by an attribute of an imported name, or names one
+  to `__import__`, `import_module` or `import_string`. `getattr` and a name bound
+  by assignment are not followed.
 - **`pinned-actions`** fails on a `uses:` that is not a commit SHA with its full
-  version in a comment, and on a `docker://` image without a digest.
+  version in a comment, on a `uses:` it cannot read, and on a `docker://` image
+  without a digest, also in a Docker `action.yml`.
 - **`check-changelog`** fails on a CHANGELOG that a merge or a rebase rearranged
-  without a conflict: a repeated version, section or entry, or entries lost from
-  `[Unreleased]`.
+  without a conflict: no version heading, a repeated version, section or entry,
+  versions out of order, and, compared with `HEAD`, a removed `[Unreleased]` or
+  entries that left it for a published version.
 - **`forbid-local-paths`, `forbid-plan-labels`, `forbid-marker-glyphs` and
   `forbid-mypy-type-ignore`**, four text guards.
 - `one-export` and `no-django-signals` take `--exempt=PATH`, once per file. An

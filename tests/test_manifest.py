@@ -45,7 +45,7 @@ def test_this_repository_runs_the_same_hook(hook: dict[str, Any]) -> None:
     expected = {key: value for key, value in hook.items() if key != "description"}
     if hook["language"] == "python":
         expected |= {"language": "system", "entry": f"uv run {hook['entry']}"}
-    if hook["id"] in TEXT and hook["types"] == ["text"]:
+    if hook["id"] in TEXT and hook.get("types") == ["text"]:
         # The manifest is the one file here that has to spell the patterns out.
         expected["exclude"] = r"^\.pre-commit-(config|hooks)\.yaml$"
     assert OWN[hook["id"]] == expected
@@ -66,6 +66,40 @@ def test_this_repository_runs_the_same_hook(hook: dict[str, Any]) -> None:
 def test_the_files_pinned_actions_reads(path: str, read: bool) -> None:
     (hook,) = (hook for hook in MANIFEST if hook["id"] == "pinned-actions")
     assert bool(re.search(hook["files"], path)) is read
+
+
+def _matches(name: str, line: str) -> bool:
+    (hook,) = (hook for hook in MANIFEST if hook["id"] == name)
+    return bool(re.search(hook["entry"].encode(), line.encode()))
+
+
+# Built from parts, or this file would fail the hooks it tests.
+@pytest.mark.parametrize(
+    ("line", "found"),
+    [
+        ("/" + "Users/someone", True),
+        ("see /" + "private/tmp/build", True),
+        ("https://example.com/home/agents/", False),
+        ("/" + "private/tmpfile", False),
+        ("/tmp/build", False),
+    ],
+)
+def test_the_paths_that_are_local(line: str, found: bool) -> None:
+    assert _matches("forbid-local-paths", line) is found
+
+
+@pytest.mark.parametrize(
+    ("comment", "found"),
+    [
+        ("# type" + ": ignore", True),
+        ("#type" + ": ignore[x]", True),
+        ("#type" + ":ignore", True),
+        ("`#type" + ": ignore`", False),
+        ("# ty: ignore", False),
+    ],
+)
+def test_the_comments_that_are_mypy_ignores(comment: str, found: bool) -> None:
+    assert _matches("forbid-mypy-type-ignore", f"x = 1  {comment}") is found
 
 
 def test_the_readme_covers_every_hook_at_this_version() -> None:

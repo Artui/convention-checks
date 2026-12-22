@@ -8,19 +8,28 @@ from pathlib import Path
 from convention_checks.run_hook import run_hook
 
 _VERSION = re.compile(r"^## \[(?P<name>[^\]]+)\]")
+# The release numbers alone: a pre-release suffix is not ordered.
+_NUMBERS = re.compile(r"v?(\d+(?:\.\d+)*)")
 _MODULE_TAG = re.compile(r"`[a-z0-9][a-z0-9_/-]*/v[0-9]+\.[0-9]+\.[0-9]+`")
 _Block = tuple[str, int, list[tuple[int, str]]]
 
 
 def check_changelog(argv: Sequence[str] | None = None) -> int:
     """Fail on a CHANGELOG that a merge or a rebase has rearranged without a conflict."""
-    summary = "No repeated version, section or entry, and no entries lost from [Unreleased]."
+    summary = "Versions, sections and entries are once, in order and where they were in HEAD."
     return run_hook("check-changelog", summary, _check, argv)
 
 
 def _check(file: str) -> Iterator[tuple[int, str]]:
     text = Path(file).read_text(encoding="utf-8")
     blocks = _blocks(text)
+    if not blocks:
+        yield (
+            1,
+            "no '## [X.Y.Z]' or '## [Unreleased]' heading, so nothing could be checked: write "
+            "each version heading with its brackets",
+        )
+        return
     versions: dict[str, int] = {}
     entries: dict[str, tuple[str, int]] = {}
     for name, start, body in blocks:
@@ -36,14 +45,15 @@ def _check(file: str) -> Iterator[tuple[int, str]]:
         for number, line in body:
             if not line.startswith("### "):
                 continue
-            if line in sections:
+            section = line.rstrip()
+            if section in sections:
                 yield (
                     number,
-                    f"'{line}' is already a section of [{name}], on line {sections[line]}: two "
-                    "branches each added one. Merge them, keeping the entry order",
+                    f"'{section}' is already a section of [{name}], on line {sections[section]}: "
+                    "two branches each added one. Merge them, keeping the entry order",
                 )
             else:
-                sections[line] = number
+                sections[section] = number
         for number, entry in _entries(body):
             if entry in entries:
                 other, line = entries[entry]
@@ -54,7 +64,8 @@ def _check(file: str) -> Iterator[tuple[int, str]]:
                 )
             else:
                 entries[entry] = (name, number)
-    yield from _emptied(file, text, blocks)
+    yield from _misordered(versions)
+    yield from _since_head(file, text, blocks)
 
 
 def _blocks(text: str) -> list[_Block]:
@@ -73,19 +84,36 @@ def _entries(body: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """Whole entries, since two may open with the same sentence and still differ."""
     found: list[tuple[int, str]] = []
     for number, line in body:
-        if line.startswith("- "):
-            found.append((number, line))
+        if line.startswith(("- ", "* ")):
+            found.append((number, f"- {line[2:]}"))
         elif found and line.startswith(("  ", "\t")):
             start, entry = found[-1]
             found[-1] = (start, f"{entry}\n{line}")
     return found
 
 
-def _emptied(file: str, text: str, blocks: list[_Block]) -> Iterator[tuple[int, str]]:
-    """The loss of entries since HEAD; an empty section alone is normal between releases."""
-    now = next((block for block in blocks if block[0] == "Unreleased"), None)
-    if now is None or _entries(now[2]):
-        return
+def _misordered(versions: dict[str, int]) -> Iterator[tuple[int, str]]:
+    """A version above an older one, or [Unreleased] below any, by first heading of each."""
+    above: str | None = None
+    numbered: tuple[str, list[int]] | None = None
+    for name, line in versions.items():
+        if name == "Unreleased" and above is not None:
+            yield line, f"[Unreleased] is below [{above}]: move it above every release"
+        above = name
+        found = _NUMBERS.match(name)
+        if not found:
+            continue
+        numbers = [int(part) for part in found[1].split(".")]
+        if numbered and numbers > numbered[1]:
+            yield (
+                line,
+                f"[{name}] is below [{numbered[0]}], which is older: keep versions newest first",
+            )
+        numbered = (name, numbers)
+
+
+def _since_head(file: str, text: str, blocks: list[_Block]) -> Iterator[tuple[int, str]]:
+    """What left [Unreleased] since HEAD without a release to take it."""
     shown = subprocess.run(
         ["git", "show", f"HEAD:./{Path(file).as_posix()}"],
         capture_output=True,
@@ -93,15 +121,43 @@ def _emptied(file: str, text: str, blocks: list[_Block]) -> Iterator[tuple[int, 
         check=False,
     )
     before = _blocks(shown.stdout)
-    if not any(name == "Unreleased" and _entries(body) for name, _, body in before):
+    pending = _unreleased(before)
+    now = next((block for block in blocks if block[0] == "Unreleased"), None)
+    if now is None and any(name == "Unreleased" for name, _, _ in before):
+        yield (
+            1,
+            "HEAD had an [Unreleased] heading and this has none: put '## [Unreleased]' back above "
+            "the newest version",
+        )
+    if _module_tags(text) - _module_tags(shown.stdout):
         return
+    published = {(name, entry) for name, _, body in before for _, entry in _entries(body)}
+    old = {name for name, _, _ in before} - {"Unreleased"}
+    waiting = _unreleased(blocks)
+    moved = False
+    for name, _, body in blocks:
+        for number, entry in _entries(body):
+            if name not in old or entry not in pending - waiting or (name, entry) in published:
+                continue
+            moved = True
+            yield (
+                number,
+                f"this entry was under [Unreleased] in HEAD and is now under [{name}], which HEAD "
+                "already had: a merge filed it under a published version. Move it back",
+            )
     released = {block[0] for block in blocks} - {block[0] for block in before}
-    if not released and not _module_tags(text) - _module_tags(shown.stdout):
+    if now and pending and not waiting and not released and not moved:
         yield (
             now[1],
             "[Unreleased] had entries in HEAD and has none now, and no version was added to hold "
             "them: a merge filed them under a published version. Move them back here",
         )
+
+
+def _unreleased(blocks: list[_Block]) -> set[str]:
+    """The entries of every [Unreleased] block."""
+    bodies = [body for name, _, body in blocks if name == "Unreleased"]
+    return {entry for body in bodies for _, entry in _entries(body)}
 
 
 def _module_tags(text: str) -> set[str]:
@@ -110,7 +166,7 @@ def _module_tags(text: str) -> set[str]:
     inside = False
     for line in text.split("\n"):
         if line.startswith("## "):
-            inside = line == "## Adapters"
+            inside = line.rstrip() == "## Adapters"
         elif inside:
             tags.update(_MODULE_TAG.findall(line))
     return tags

@@ -86,6 +86,7 @@ def test_every_hook_fails_on_a_bad_file(pre_commit: Run) -> None:
         "shop/cart.py": "# why\n" + TWO + SIGNAL + f"x = 1  {IGNORE}\n",
         ".github/workflows/ci.yml": "steps:\n  - uses: actions/checkout@v7\n",
         "CHANGELOG.md": "## [0.1.0]\n\n## [0.1.0]\n",
+        "shop/cart.pyi": f"x: int  {IGNORE.replace(' ', '', 1)}\n",
         "notes.txt": f"{LOCAL_PATH}\n{LABEL}\n{PHASE}\n",
         "glyphs.txt": glyphs,
     }
@@ -104,6 +105,7 @@ def test_every_hook_fails_on_a_bad_file(pre_commit: Run) -> None:
         "forbid-marker-glyphs": "glyphs.txt:1:",
     }
     assert [name for name, text in expected.items() if text not in results[name]] == []
+    assert "shop/cart.pyi:1:" in results["forbid-mypy-type-ignore"]
     found = re.findall(r"^glyphs\.txt:(\d+):", results["forbid-marker-glyphs"], flags=re.M)
     assert found == [str(number) for number in range(1, len(GLYPHS) + 1)]
 
