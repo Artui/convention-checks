@@ -112,7 +112,7 @@ shop/total.py:4: CartTotal is the only public class or function here, so name th
 - A file that an app has one of keeps its name: `apps.py`, `conf.py`,
   `settings.py`, `manage.py`, `__main__.py` and the modules of
   `management/commands/`. So does a test file, which a runner finds by its name:
-  `conftest.py`, `tests.py` and `test_*.py`. Each still holds one export.
+  `conftest.py`, `tests.py`, `test_*.py` and `*_test.py`. Each still holds one export.
 - A file named for a kind of thing does not, even with one export: `models.py`,
   `admin.py`, `views.py`, `selectors.py`, `checks.py`. Make it a package with a
   module per export, or name the file for its export.

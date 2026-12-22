@@ -138,6 +138,7 @@ def test_other_differences_are_reported(report: Report, path: str) -> None:
         "shop/conftest.py",
         "shop/tests.py",
         "shop/test_cart.py",
+        "shop/cart_test.py",
     ],
 )
 def test_a_one_off_name_is_kept_and_still_holds_one_export(report: Report, path: str) -> None:
@@ -157,6 +158,7 @@ def test_a_one_off_name_is_kept_and_still_holds_one_export(report: Report, path:
         "shop/management/close_carts.py",
         "shop/management/helpers/close_carts.py",
         "shop/latest_cart.py",
+        "shop/testing.py",
         "shop/my_tests.py",
         "management/commands/shared/close_carts.py",
     ],

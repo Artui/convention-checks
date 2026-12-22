@@ -19,8 +19,8 @@ names it, or exempt the file.
   function that is not named for it in snake_case, and gives the expected name.
   Underscores are not compared, so `ag_ui_config.py` and `agui_config.py` both
   fit `AGUIConfig`. `apps.py`, `conf.py`, `settings.py`, `manage.py`,
-  `__main__.py`, management commands, `conftest.py`, `tests.py` and `test_*.py`
-  keep their names.
+  `__main__.py`, management commands, `conftest.py`, `tests.py`, `test_*.py`
+  and `*_test.py` keep their names.
 
 ## [0.2.0] — 2026-12-22
 

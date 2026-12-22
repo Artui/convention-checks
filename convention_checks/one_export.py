@@ -12,7 +12,7 @@ from convention_checks.run_hook import run_hook
 _EXEMPT_FILES = {"__init__.py", "utils.py"}
 _EXEMPT_DIRECTORIES = {"migrations", "templatetags"}
 _ONE_OFF_NAMES = {"__main__.py", "apps.py", "conf.py", "manage.py", "settings.py"}
-_TEST_FILE = re.compile(r"(conftest|tests|test_.*)\.py")
+_TEST_FILE = re.compile(r"(conftest|tests|test_.*|.*_test)\.py")
 _WORD_START = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z]{2})(?=[A-Z][a-z])")
 
 
