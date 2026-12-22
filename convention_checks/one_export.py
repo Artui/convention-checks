@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import keyword
 import re
 import tokenize
 from collections.abc import Iterator, Sequence
@@ -11,6 +12,7 @@ from convention_checks.run_hook import run_hook
 _EXEMPT_FILES = {"__init__.py", "utils.py"}
 _EXEMPT_DIRECTORIES = {"migrations", "templatetags"}
 _ONE_OFF_NAMES = {"__main__.py", "apps.py", "conf.py", "manage.py", "settings.py"}
+_TEST_FILE = re.compile(r"(conftest|tests|test_.*)\.py")
 _WORD_START = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z]{2})(?=[A-Z][a-z])")
 
 
@@ -40,19 +42,22 @@ def _check(file: str) -> Iterator[tuple[int, str]]:
         return
     for name, line in exports.items():
         if not _is_named_for(path, name):
-            expected = f"{_WORD_START.sub('_', name).lower()}.py"
+            stem = _WORD_START.sub("_", name).lower()
+            expected = f"{stem}_.py" if keyword.iskeyword(stem) else f"{stem}.py"
             yield (
                 line,
-                f"{name} is the only export here, so name the file {expected} (its underscores may "
-                "differ), or rename the export; if this import path has to stay, make it a package "
-                f"that re-exports {name} from {expected}, or keep the file with --exempt={file} in "
-                "the hook's args and the reason beside it",
+                f"{name} is the only public class or function here, so name the file {expected} "
+                "(its underscores may differ), or rename the export; if this import path has to "
+                f"stay, make it a package that re-exports {name} from {expected}, or keep the file "
+                f"with --exempt={file} in the hook's args and the reason beside it",
             )
 
 
 def _is_named_for(path: Path, name: str) -> bool:
     """Whether the file has the export's name in snake_case, or one that is not its to choose."""
-    if path.name in _ONE_OFF_NAMES or path.parts[-3:-1] == ("management", "commands"):
+    if path.name in _ONE_OFF_NAMES or _TEST_FILE.fullmatch(path.name):
+        return True
+    if path.parts[-3:-1] == ("management", "commands"):
         return True
     return path.stem.replace("_", "") == name.replace("_", "").lower()
 

@@ -50,7 +50,8 @@ consumer, on whatever Python runs pre-commit there, from 3.10 up.
   acronym has no single snake_case spelling. Do not make it stricter: the
   message gives one spelling and accepts the others.
 - **Only one-off files keep a name that is not their export's**: `apps.py`,
-  `conf.py`, `settings.py`, `manage.py`, `__main__.py` and management commands.
+  `conf.py`, `settings.py`, `manage.py`, `__main__.py`, management
+  commands, and the test files a runner finds by name.
   A file named for a kind of thing, such as `models.py` or `checks.py`, is meant
   to be a package.
 - **The last CHANGELOG check compares with `HEAD`**, so it can only fail at commit

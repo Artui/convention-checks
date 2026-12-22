@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.3.0] — 2026-12-22
 
 `one-export` reports more than it did. When you raise `rev`, rename each file it
-reports to the name in the message and update its imports, or exempt the file.
+reports to the name in the message and update its imports and any string that
+names it, or exempt the file.
 
 ### Changed
 
@@ -18,7 +19,8 @@ reports to the name in the message and update its imports, or exempt the file.
   function that is not named for it in snake_case, and gives the expected name.
   Underscores are not compared, so `ag_ui_config.py` and `agui_config.py` both
   fit `AGUIConfig`. `apps.py`, `conf.py`, `settings.py`, `manage.py`,
-  `__main__.py` and management commands keep their names.
+  `__main__.py`, management commands, `conftest.py`, `tests.py` and `test_*.py`
+  keep their names.
 
 ## [0.2.0] — 2026-12-22
 

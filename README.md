@@ -101,7 +101,7 @@ A file with one export is named for it, in snake_case: `CartTotal` is in
 `cart_total.py`.
 
 ```text
-shop/total.py:4: CartTotal is the only export here, so name the file cart_total.py (its underscores may differ), or rename the export; if this import path has to stay, make it a package that re-exports CartTotal from cart_total.py, or keep the file with --exempt=shop/total.py in the hook's args and the reason beside it
+shop/total.py:4: CartTotal is the only public class or function here, so name the file cart_total.py (its underscores may differ), or rename the export; if this import path has to stay, make it a package that re-exports CartTotal from cart_total.py, or keep the file with --exempt=shop/total.py in the hook's args and the reason beside it
 ```
 
 - Underscores are not compared, because an acronym or a compound has no single
@@ -111,7 +111,8 @@ shop/total.py:4: CartTotal is the only export here, so name the file cart_total.
   and the file name is lowercase.
 - A file that an app has one of keeps its name: `apps.py`, `conf.py`,
   `settings.py`, `manage.py`, `__main__.py` and the modules of
-  `management/commands/`. It still holds one export.
+  `management/commands/`. So does a test file, which a runner finds by its name:
+  `conftest.py`, `tests.py` and `test_*.py`. Each still holds one export.
 - A file named for a kind of thing does not, even with one export: `models.py`,
   `admin.py`, `views.py`, `selectors.py`, `checks.py`. Make it a package with a
   module per export, or name the file for its export.

@@ -72,7 +72,7 @@ def test_places_that_are_not_exempt(report: Report, path: str) -> None:
 def test_a_file_not_named_for_its_export_is_reported_at_the_export(report: Report) -> None:
     source = "LIMIT = 3\n\n\nclass CartTotal: ...\n"
     (line,) = report(one_export, {"shop/total.py": source})
-    assert line.startswith("shop/total.py:4: CartTotal is the only export here")
+    assert line.startswith("shop/total.py:4: CartTotal is the only public class or function here")
     assert "name the file cart_total.py" in line
     assert "re-exports CartTotal from cart_total.py" in line
     assert "--exempt=shop/total.py" in line
@@ -96,6 +96,7 @@ def test_a_second_export_is_reported_without_a_name(report: Report) -> None:
         ("class Http2Client: ...", "http2_client"),
         ("class SubAgent: ...", "sub_agent"),
         ("def parse_JSON(): ...", "parse_json"),
+        ("class Import: ...", "import_"),
     ],
 )
 def test_the_expected_name(report: Report, definition: str, expected: str) -> None:
@@ -134,6 +135,9 @@ def test_other_differences_are_reported(report: Report, path: str) -> None:
         "shop/settings.py",
         "manage.py",
         "shop/management/commands/close_carts.py",
+        "shop/conftest.py",
+        "shop/tests.py",
+        "shop/test_cart.py",
     ],
 )
 def test_a_one_off_name_is_kept_and_still_holds_one_export(report: Report, path: str) -> None:
@@ -151,6 +155,9 @@ def test_a_one_off_name_is_kept_and_still_holds_one_export(report: Report, path:
         "shop/checks.py",
         "shop/commands/close_carts.py",
         "shop/management/close_carts.py",
+        "shop/management/helpers/close_carts.py",
+        "shop/latest_cart.py",
+        "shop/my_tests.py",
         "management/commands/shared/close_carts.py",
     ],
 )
