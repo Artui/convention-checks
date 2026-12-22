@@ -240,6 +240,7 @@ def test_a_quoted_value_over_several_lines_hides_no_step(report: Report, value: 
         "[a] # 't",
         "[it's]",
         "'one\n    it''s'",
+        'a\n  - "b: |\n      two"\n  - name: c',
     ],
 )
 def test_a_block_after_a_closed_quote_is_still_text(report: Report, value: str) -> None:
@@ -294,3 +295,19 @@ def test_an_image_after_a_quote_that_closes_is_read(
 )
 def test_text_that_is_reported_because_it_may_be_a_key(report: Report, text: str) -> None:
     assert len(report(pinned_actions, {"action.yml": text})) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        ('- {"a: ": " #", "us\\x65s": a/b@v4}\n', 1),
+        ('- {"a: ": " #", image: docker://a}\n', 1),
+        ("- [\"Note: 'x' #1\", {? uses : a/b@v4}]\n", 1),
+        ("- {'x: ', ? uses : a/b@v4, y: '\n  z'}\n", 1),
+        ("- {name: 'one\n  two: ', ? uses : a/b@v4, z: '\n  '}\n", 2),
+        ('- name: foo\n    "bar\n- {uses: a/b@v4, x: "y"}\n', 3),
+    ],
+)
+def test_a_key_between_two_quoted_texts_is_read(report: Report, text: str, number: int) -> None:
+    (line,) = report(pinned_actions, {"action.yml": text})
+    assert line.startswith(f"action.yml:{number}: ")

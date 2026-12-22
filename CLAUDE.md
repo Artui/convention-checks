@@ -38,10 +38,11 @@ consumer, on whatever Python runs pre-commit there, from 3.10 up.
   punctuation.
 - **`pinned-actions` reads lines, not YAML**, because the standard library has no
   YAML parser. When a form is unclear it reports it. Do not make it guess. It
-  follows an open quote from line to line only to know that a line in it opens no
-  block; it never skips a `uses:` because of one, since a misread quote would then
-  hide a step. An `image:` given by an alias or on another line is not seen, and
-  the README says so.
+  follows an open quote from line to line, and a misread quote must never hide a
+  step: an open one only stops a block from opening and adds places to look. Text
+  that looks like a key is dropped in one case, a simple key whose quoted value
+  fills the rest of its line. An `image:` given by an alias or on another line is
+  not seen, and the README says so.
 - **`comment-budget` counts rendered docstrings as free**, because they are the
   API reference. `RenderedDocstrings` follows re-exports to the definition, so a
   page may name the public import path.

@@ -15,7 +15,7 @@ _VALUE = re.compile(
 _PROPERTIES = r"(?:[&!]\S+ +)*"
 _QUOTED = r"(?<!\w)\"(?:\\.|[^\"\\])*\"|(?<!\w)'(?:''|[^'])*'"
 _COMMENT = r"(?:^|\s)#.*"
-_MAPPING_KEY = r"(?:\"(?:\\.|[^\"\\])*\"|'[^']*'|[^\s:#\"'](?:[^:#]|(?<!\s)#)*) *:\s+"
+_MAPPING_KEY = r"(?:\"(?:\\.|[^\"\\])*\"|'[^']*'|(?!- )[^\s:#\"'](?:[^:#]|(?<!\s)#)*) *:\s+"
 _BLOCK = re.compile(
     _ITEM + rf"(?P<key>{_MAPPING_KEY})?" + _PROPERTIES + r"[|>][-+\d]*\s*(?:\s#.*)?$"
 )
@@ -24,7 +24,8 @@ _QUOTABLE = re.compile(_ITEM + rf"(?:{_MAPPING_KEY})?" + _PROPERTIES + r"(?=[\"'
 _OPEN = re.compile(rf"{_QUOTED}|{_COMMENT}|(?<!\w)(?P<open>[\"'])")
 _CLOSE = {'"': re.compile(r"(?:\\.|[^\"\\])*\""), "'": re.compile(r"(?:''|[^'])*'(?!')")}
 # A key and one closed quoted text, the only place on a line where what looks like a key is text.
-_TEXT = re.compile(_ITEM + _MAPPING_KEY + _PROPERTIES + rf"(?P<text>{_QUOTED})\s*(?:\s#.*)?")
+_WHOLE_KEY = r"(?:\"(?:\\.|[^\"\\])*\"|'(?:''|[^'])*'|(?!- )[\w.-][\w. -]*) *:\s+"
+_TEXT = re.compile(_ITEM + _WHOLE_KEY + _PROPERTIES + rf"(?P<text>{_QUOTED})\s*(?:\s#.*)?")
 # Quoted text and comments come after the flow key, so they are consumed instead of searched.
 _FLOW = re.compile(rf"(?P<uses>[\[{{,]\s*(?P<quote>[\"']?)uses(?P=quote)\s*:)|{_QUOTED}|{_COMMENT}")
 # Where a mapping key can begin: the start of a line or list item, or inside a flow.

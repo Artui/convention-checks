@@ -28,8 +28,8 @@ Some hooks report more than they did. When you raise `rev`:
   Before, it skipped them, and an unpinned `uses:` there passed.
 - **`pinned-actions`** reads a line with an escaped quote or an unknown escape in a
   quoted key. Before, it reported the whole file as one it could not read.
-- **`pinned-actions`** reports a `uses` key in a flow after a quoted value that began
-  on a line above.
+- **`pinned-actions`** reads what follows on the line where a quoted value from a
+  line above closes, so a `uses` key there in a flow is reported in most cases.
 - **`pinned-actions`** no longer reports an `image:`, or a `uses` key in one of its
   unusual forms, inside a quoted value that fills the rest of its key's line.
 - **`check-changelog`** no longer takes a rule written `* * *` or `- - -` for an
