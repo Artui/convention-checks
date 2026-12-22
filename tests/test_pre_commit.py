@@ -113,7 +113,7 @@ def test_every_hook_fails_on_a_bad_file(pre_commit: Run) -> None:
 def test_every_hook_passes_on_a_good_file(pre_commit: Run) -> None:
     punctuation = "".join(map(chr, (0x2014, 0x2026, 0x2192, 0x2019, 0x00E9, 0x20AC, 0x65E5)))
     files = {
-        "shop/cart.py": f"def one(): ...\n\n\nTEXT = '`{IGNORE}`'\n",
+        "shop/cart.py": f"def cart(): ...\n\n\nTEXT = '`{IGNORE}`'\n",
         "shop/testing.py": TWO,
         "backend/tests/test_cart.py": TWO + SIGNAL + f"x = 1  {IGNORE}\n",
         "docs/example.py": TWO + SIGNAL,

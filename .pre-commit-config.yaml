@@ -42,7 +42,7 @@ repos:
         require_serial: true
 
       - id: one-export
-        name: 'one public top-level class or function per file'
+        name: 'one public top-level class or function per file, which is named for it'
         entry: uv run one-export
         language: system
         types: [python]

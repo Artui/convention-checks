@@ -1,8 +1,8 @@
 # convention-checks
 
 [pre-commit](https://pre-commit.com) hooks for conventions a linter does not
-cover: how much comment a definition may carry, one export per file, no Django
-signals, actions pinned to a commit, a CHANGELOG a merge has not rearranged, and
+cover: how much comment a definition may carry, one export per file, named
+for it, no Django signals, actions pinned to a commit, a CHANGELOG a merge has not rearranged, and
 four text guards. Each message says what is wrong, where, and what to do.
 
 ## Usage
@@ -12,7 +12,7 @@ Add the repository to `.pre-commit-config.yaml` with the hooks you want:
 ```yaml
 repos:
   - repo: https://github.com/Artui/convention-checks
-    rev: v0.2.0
+    rev: v0.3.0
     hooks:
       - id: comment-budget
       - id: one-export
@@ -43,7 +43,7 @@ The Python hooks need Python 3.10 or newer and install nothing else.
 | Id | Fails on | Reads by default |
 | --- | --- | --- |
 | [`comment-budget`](#comment-budget) | more comment and docstring lines than the budget | every `.py` file |
-| [`one-export`](#one-export) | a second public top-level class or function | `.py` files outside `tests/`, `docs/`, `examples/`, `scripts/` |
+| [`one-export`](#one-export) | a second public top-level class or function, or a file not named for its only one | `.py` files outside `tests/`, `docs/`, `examples/`, `scripts/` |
 | [`no-django-signals`](#no-django-signals) | an import of a Django signal module or signal | the same |
 | [`pinned-actions`](#pinned-actions) | a `uses:` without a commit SHA and its version | workflows and every `action.yml` |
 | [`check-changelog`](#check-changelog) | a missing, repeated or misplaced heading, section or entry | `CHANGELOG.md` |
@@ -97,7 +97,29 @@ leading underscore does not count. `utils.py`, `__init__.py`, `migrations/` and
 `templatetags/` are exempt. `models.py` and `admin.py` are not: Django only needs
 the import path, so each can be a package whose `__init__.py` re-exports.
 
-Exempt a file whose import path is documented by naming it, once per file:
+A file with one export is named for it, in snake_case: `CartTotal` is in
+`cart_total.py`.
+
+```text
+shop/total.py:4: CartTotal is the only public class or function here, so name the file cart_total.py (its underscores may differ), or rename the export; if this import path has to stay, make it a package that re-exports CartTotal from cart_total.py, or keep the file with --exempt=shop/total.py in the hook's args and the reason beside it
+```
+
+- Underscores are not compared, because an acronym or a compound has no single
+  spelling: `AGUIConfig` may be in `ag_ui_config.py` or `agui_config.py`,
+  `OAuthFlow` in `oauth_flow.py`, and `SelectorViewSet` in
+  `selector_viewset.py`. `_cart.py` may hold `Cart`. Everything else must match,
+  and the file name is lowercase.
+- A file that an app has one of keeps its name: `apps.py`, `conf.py`,
+  `settings.py`, `manage.py`, `__main__.py` and the modules of
+  `management/commands/`. So does a test file, which a runner finds by its name:
+  `conftest.py`, `tests.py`, `test_*.py` and `*_test.py`. Each still holds one export.
+- A file named for a kind of thing does not, even with one export: `models.py`,
+  `admin.py`, `views.py`, `selectors.py`, `checks.py`. Make it a package with a
+  module per export, or name the file for its export.
+- A file with no public class or function may have any name.
+
+Exempt a file whose import path is documented by naming it, once per file. That
+skips both checks:
 
 ```yaml
       - id: one-export

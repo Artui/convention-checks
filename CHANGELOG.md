@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-22
+
+`one-export` reports more than it did. When you raise `rev`, rename each file it
+reports to the name in the message and update its imports and any string that
+names it, or exempt the file.
+
+### Changed
+
+- **`one-export`** also fails on a file with one public top-level class or
+  function that is not named for it in snake_case, and gives the expected name.
+  Underscores are not compared, so `ag_ui_config.py` and `agui_config.py` both
+  fit `AGUIConfig`. `apps.py`, `conf.py`, `settings.py`, `manage.py`,
+  `__main__.py`, management commands, `conftest.py`, `tests.py`, `test_*.py`
+  and `*_test.py` keep their names.
+
 ## [0.2.0] — 2026-12-22
 
 Some hooks report more than they did. When you raise `rev`:
@@ -66,6 +81,7 @@ Some hooks report more than they did. When you raise `rev`:
 - The Python hooks fail when they are given no file, and report a file they
   cannot parse, so neither reads as a pass.
 
-[Unreleased]: https://github.com/Artui/convention-checks/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Artui/convention-checks/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Artui/convention-checks/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Artui/convention-checks/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Artui/convention-checks/releases/tag/v0.1.0
