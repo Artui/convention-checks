@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import pytest
+
+from convention_checks.pinned_actions import pinned_actions
+from tests.conftest import Report
+
+SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+PINNED = f"actions/checkout@{SHA}"
+DIGEST = "docker://alpine@sha256:" + "a" * 64
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"- uses: {PINNED} # v7.0.1",
+        f"  -   uses: {PINNED}   #v7.0.1  ",
+        f"uses: '{PINNED}' # v7.0.1",
+        f'- uses: "{PINNED}" # v7.0.1',
+        f"'uses': {PINNED} # v7.0.1",
+        f'- "uses" : {PINNED} # v7.0.1',
+        f"uses: owner/repo/.github/workflows/build.yml@{SHA} # v1.2.3-rc.1",
+        f"- &checkout uses: {PINNED} # v7.0.1",
+        "- uses: ./",
+        "- uses: ./.github/actions/setup # ours",
+        f"- uses: {DIGEST}",
+        "# uses: actions/checkout@v7",
+        "- name: a # {uses: actions/checkout@v7}",
+        "- name: 'reads {uses: x} literally'",
+        '- name: "reads \\"{uses: x} literally"',
+        "- run: echo refuses: nothing",
+        "reuses: actions/checkout@v7",
+    ],
+)
+def test_a_pinned_or_unrelated_line_passes(report: Report, line: str) -> None:
+    assert report(pinned_actions, {"ci.yml": f"{line}\n"}) == []
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "actions/checkout",
+        "actions/checkout@v7",
+        "actions/checkout@v7.0.1",
+        "actions/checkout@main",
+        f"actions/checkout@{SHA[:12]}",
+        f"actions/checkout@{SHA}0",
+        f"checkout@{SHA}",
+        f"../checkout@{SHA[:-1]}",
+    ],
+)
+@pytest.mark.parametrize("form", ["- uses: {}", "uses: '{}' # v7.0.1", '- "uses": "{}"'])
+def test_a_reference_that_can_move(report: Report, reference: str, form: str) -> None:
+    (line,) = report(pinned_actions, {"ci.yml": f"jobs:\n  {form.format(reference)}\n"})
+    assert line.startswith(f"ci.yml:2: '{reference}' is not a commit SHA")
+    assert f"write 'uses: {reference.partition('@')[0]}@<40-hex commit SHA> # vX.Y.Z'" in line
+
+
+@pytest.mark.parametrize(
+    "comment", ["", " # v7", " # v7.0", " # 7.0.1", " # main", " # v7.0.1.2", " # was v7.0.1"]
+)
+def test_a_pin_without_its_full_version(report: Report, comment: str) -> None:
+    (line,) = report(pinned_actions, {"ci.yml": f"- uses: {PINNED}{comment}\n"})
+    assert line.startswith("ci.yml:1: actions/checkout is pinned without its full version")
+    assert "end the line with '# vX.Y.Z'" in line
+
+
+@pytest.mark.parametrize("tag", ["", ":3.20", "@sha256:abc"])
+def test_an_image_without_a_digest(report: Report, tag: str) -> None:
+    (line,) = report(pinned_actions, {"action.yml": f"- uses: docker://alpine{tag}\n"})
+    assert line.startswith(f"action.yml:1: docker://alpine{tag} names an image")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- uses:",
+        "- uses: # v7.0.1",
+        "- uses: *checkout",
+        "- uses: &checkout actions/checkout@v7",
+        "- uses: !!str actions/checkout@v7",
+        "- uses: >-",
+        "- uses: |",
+        f"- uses: {PINNED} }}",
+        f"- {{uses: {PINNED}}}",
+        f'- {{name: "a #1", "uses": {PINNED}}}',
+        f"- {{name: don't, uses: {PINNED}}}",
+    ],
+)
+def test_a_form_that_cannot_be_read_is_not_a_pass(report: Report, line: str) -> None:
+    (found,) = report(pinned_actions, {"ci.yml": f"{line}\n"})
+    assert found.startswith("ci.yml:1: this uses: cannot be read; write it on a line of its own")
+
+
+@pytest.mark.parametrize(
+    "opening",
+    [
+        "- run: |",
+        "- run: >-",
+        "- run: |2+  # why",
+        "- 'run': |",
+        "- &a run: &b |",
+        "- |",
+        "- - >",
+    ],
+)
+def test_the_text_of_a_block_is_not_a_step(report: Report, opening: str) -> None:
+    text = f"steps:\n  {opening}\n\n        uses: actions/checkout@v7\n\n        uses: a/b@v1\n"
+    assert report(pinned_actions, {"ci.yml": text}) == []
+
+
+def test_the_text_of_a_list_item_starts_right_of_its_dash(report: Report) -> None:
+    text = "- |\n  uses: a/b@v1\n- - |\n    uses: a/b@v1\n"
+    assert report(pinned_actions, {"ci.yml": text}) == []
+
+
+def test_an_empty_reference_is_not_a_pass(report: Report) -> None:
+    (line,) = report(pinned_actions, {"ci.yml": "- uses: ''\n"})
+    assert line.startswith("ci.yml:1: '' is not a commit SHA")
+
+
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        ("- run: |\n    echo\n  uses: a/b@v1\n", 3),
+        ("- run: |\n\n  uses: a/b@v1\n", 3),
+        ("- |\n  text\n- uses: a/b@v1\n", 3),
+        ("run:\n  |\n  text\nuses: a/b@v1\n", 4),
+        ("- name: a or |\n    uses: a/b@v1\n", 2),
+        ("- name: 'a: |'\n  uses: a/b@v1\n", 2),
+        ("- run: |\n    one\n- run: |\n    two\n- uses: a/b@v1\n", 5),
+    ],
+)
+def test_a_step_after_a_block_is_read(report: Report, text: str, number: int) -> None:
+    (line,) = report(pinned_actions, {"ci.yml": text})
+    assert line.startswith(f"ci.yml:{number}: 'a/b@v1' is not a commit SHA")

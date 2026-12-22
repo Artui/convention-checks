@@ -1,0 +1,76 @@
+- id: comment-budget
+  name: 'comment budget: module 0 lines, class 3, function 1'
+  description: 'Comments and docstrings together, except directives, migrations and docstrings a mkdocs page renders.'
+  entry: comment-budget
+  language: python
+  types: [python]
+  files: '\.py$'
+  require_serial: true
+
+- id: one-export
+  name: 'one public top-level class or function per file'
+  description: 'Exempts utils.py, __init__.py, migrations and templatetags; --exempt=PATH adds a file.'
+  entry: one-export
+  language: python
+  types: [python]
+  files: '\.py$'
+  exclude: '(^|/)(tests|docs|examples|scripts)/'
+  require_serial: true
+
+- id: no-django-signals
+  name: 'no Django signals in package code'
+  description: 'Every way of importing a signal module or a signal; --exempt=PATH adds a file.'
+  entry: no-django-signals
+  language: python
+  types: [python]
+  files: '\.py$'
+  exclude: '(^|/)(tests|docs|examples|scripts)/'
+  require_serial: true
+
+- id: pinned-actions
+  name: 'actions are pinned to a commit SHA with a ''# vX.Y.Z'' comment'
+  description: 'Every uses in workflows and composite actions; docker images need a digest.'
+  entry: pinned-actions
+  language: python
+  files: '^\.github/workflows/[^/]+\.ya?ml$|(^|/)action\.ya?ml$'
+  require_serial: true
+
+- id: check-changelog
+  name: 'CHANGELOG structure survived the last merge or rebase'
+  description: 'Repeated versions, sections and entries, and entries lost from [Unreleased].'
+  entry: check-changelog
+  language: python
+  files: '^CHANGELOG\.md$'
+  require_serial: true
+
+- id: forbid-local-paths
+  name: 'no local paths or usernames: write a path relative to the repository'
+  description: 'Absolute paths into a home directory, and the maintainer''s username.'
+  entry: "/Users/|arturveres"
+  language: pygrep
+  types: [text]
+  exclude: '^\.pre-commit-config\.yaml$'
+
+- id: forbid-plan-labels
+  name: 'no internal plan labels: describe the change on its own terms'
+  description: 'Work-item ids and phase or wave numbers, which mean nothing to a reader.'
+  entry: '(?<![A-Za-z0-9])(SPEC|SURF|DISP|KEY|FILT|BULK|NEST|NAME|THINK|VOICE|THEME|WELL|PAGE|CARD|REST|I18N|CUST|TOOL|PAI|AUTHZ|CONF|AGH|OAS|WCH|HYG|ADOPT|ANNO|ASYNC|ERR|DUP|PROTO|SEC|VER|GATE|STATE|SESS|CTX|AUDIT|HITL|CODE|STEP|SHARE|SKILL|CAP|MOUNT|SAN|PF|PROV|SCH|LIFE|SUB|CI|DOC|EX|HOST|WIN|REL|CONV|COMM|LINT|PURGE|MCPX|A2A|ATT|ADMIN|MULTI|OFFK|QP|DEPS|CORE|NAV|TSET|MRTR|BOUND|CHAT|NICE|PRE|PIPE|EMIT|SEED|POOL)-\d|(?<![A-Za-z0-9])(Phase|Wave)\s\d'
+  language: pygrep
+  types: [text]
+  exclude: '^\.pre-commit-config\.yaml$'
+
+- id: forbid-marker-glyphs
+  name: 'no emoji or marker glyphs: say it in words'
+  description: 'Matches bytes, so the glyphs are alternatives and never a character class.'
+  entry: '⚠|⭐|⛔|✅|❌|❗|❓|⭕|⚡|☑|✔|✖|✨|❤|⏸|⏰|⌛|⁉|‼|️|\xf0\x9f[\x80-\xbf][\x80-\xbf]'
+  language: pygrep
+  types: [text]
+  exclude: '^\.pre-commit-config\.yaml$'
+
+- id: forbid-mypy-type-ignore
+  name: 'no mypy-style ignore comments: ty reads ''# ty: ignore[rule]'''
+  description: 'For packages checked with ty, which does not need the mypy form.'
+  entry: '(?<!`)# type:\s*ignore'
+  language: pygrep
+  types: [python]
+  exclude: '(^|/)(tests|docs|examples|scripts)/'
