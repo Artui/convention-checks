@@ -25,6 +25,8 @@ _SIGNALS = (
     "django.utils.autoreload.autoreload_started",
     "django.utils.autoreload.file_changed",
 )
+# Their ``__all__`` leaves the signals and the packages above them out of ``import *``.
+_CLOSED = {"django.db", "django.test"}
 _IMPORTERS = {"__import__", "import_module", "import_string"}
 _Bound = dict[str, set[str]]
 
@@ -69,7 +71,7 @@ def _reached(tree: ast.Module) -> Iterator[tuple[int, str]]:
                 if _is_signal(name):
                     yield node.lineno, name
                 elif alias.name == "*":
-                    for exported in _exported(f"{node.module}."):
+                    for exported in _exported(node.module or ""):
                         bound.setdefault(exported, set()).add(f"{node.module}.{exported}")
                 else:
                     bound.setdefault(alias.asname or alias.name, set()).add(name)
@@ -93,8 +95,10 @@ def _is_signal(name: str) -> bool:
 
 def _exported(package: str) -> set[str]:
     """The names on the way to a signal that ``import *`` can bring from a package."""
-    below = (signal[len(package) :] for signal in _SIGNALS if signal.startswith(package))
-    return {name.partition(".")[0] for name in below}
+    if package in _CLOSED:
+        return set()
+    below = (signal.partition(f"{package}.") for signal in _SIGNALS)
+    return {name.partition(".")[0] for before, dot, name in below if dot and not before}
 
 
 def _dotted(node: ast.expr, bound: _Bound) -> set[str]:

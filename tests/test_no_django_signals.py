@@ -102,7 +102,10 @@ def test_a_signal_reached_through_another_module(report: Report, source: str) ->
             "django.db.models.signals.post_save",
         ),
         ("from django.db.models import *\nconnect(signals)", "django.db.models.signals"),
-        ("from django.db import *\nmodels.signals", "django.db.models.signals"),
+        (
+            "from django.db.models import *\ndef f(signals): return signals",
+            "django.db.models.signals",
+        ),
         (
             "from django.contrib.auth import *\nuser_logged_in.connect(f)",
             "django.contrib.auth.user_logged_in",
@@ -205,6 +208,9 @@ def test_each_line_is_reported_once_in_order(report: Report) -> None:
         "from django.db.models import *\nModel.objects\nsignals = []",
         "from shop.models import *\nsignals.paid",
         "from . import *\nsignals.paid",
+        "from django.db import *\nfrom shop import models\nmodels.signals",
+        "from django.test import *\nfrom shop import signals\nsignals.paid",
+        "__import__('django.db.models', None, None).signals",
         "from shop.loader import load\nload('django.dispatch')",
         "from django.db import models\nmodels[0].signals",
         "import_module('..django.dispatch', __package__)",

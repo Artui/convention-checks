@@ -117,8 +117,9 @@ The signal modules are `django.dispatch` and those of `django.core`,
 
 - an `import` or `from ... import` of a signal module, or of a name in one;
 - an attribute that reaches one from an imported name, such as `models.signals`.
-  A name imported from two places counts as either, and `import *` from a package
-  above a signal brings that signal;
+  A name imported from two places counts as either;
+- a name that `import *` brings from a Django package, such as `signals` from
+  `django.db.models`. A parameter or a local variable of that name counts too;
 - a string naming one, given to `__import__`, `import_module` or
   `import_string`, also under an imported alias. A relative name is resolved
   against a `package` written as a string;
@@ -156,9 +157,14 @@ A path starting with `./` needs no pin, and a `docker://` image needs its
 
 Limits, because the hook reads lines rather than YAML:
 
-- a line inside a quoted value that runs over several lines is read like any
-  other, so a `uses:` in that text is reported. Write the value as a block with
-  `|`, whose text is not read;
+- text that looks like a key is reported unless it is surely text. That is so in a
+  comment on its own line, in a block opened by `|` or `>`, and in a quoted value
+  that fills the rest of its key's line. A `uses:` in a quoted value over several
+  lines is reported, so write that value as a block;
+- a plain value with a line that begins with an unclosed quote is taken for a
+  quoted one, so the text of the blocks after it is read and may be reported;
+- inside `{ }` or `[ ]`, a plain value with a lone quote, such as `a 'b`, can hide
+  a `uses:` after it on the same line;
 - an `image:` whose value is an alias, or is on another line, is not seen.
 
 ### check-changelog

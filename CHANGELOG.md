@@ -17,8 +17,8 @@ Some hooks report more than they did. When you raise `rev`:
 
 ### Changed
 
-- **`no-django-signals`** reports a signal brought by `import *` from a package
-  above it, such as `signals` from `django.db.models`, and one read from an
+- **`no-django-signals`** reports a signal brought by `import *` from a Django
+  package, such as `signals` from `django.db.models`, and one read from an
   `__import__` call.
 
 ### Fixed
@@ -28,8 +28,10 @@ Some hooks report more than they did. When you raise `rev`:
   Before, it skipped them, and an unpinned `uses:` there passed.
 - **`pinned-actions`** reads a line with an escaped quote or an unknown escape in a
   quoted key. Before, it reported the whole file as one it could not read.
+- **`pinned-actions`** reports a `uses` key in a flow after a quoted value that began
+  on a line above.
 - **`pinned-actions`** no longer reports an `image:`, or a `uses` key in one of its
-  unusual forms, that is part of a quoted text or a comment.
+  unusual forms, inside a quoted value that fills the rest of its key's line.
 - **`check-changelog`** no longer takes a rule written `* * *` or `- - -` for an
   entry, so two of them are not a repeated one.
 - **`comment-budget`** reads every YAML spelling of a false `members:`, such as

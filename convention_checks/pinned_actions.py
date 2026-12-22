@@ -23,17 +23,17 @@ _BLOCK = re.compile(
 _QUOTABLE = re.compile(_ITEM + rf"(?:{_MAPPING_KEY})?" + _PROPERTIES + r"(?=[\"'\[{])")
 _OPEN = re.compile(rf"{_QUOTED}|{_COMMENT}|(?<!\w)(?P<open>[\"'])")
 _CLOSE = {'"': re.compile(r"(?:\\.|[^\"\\])*\""), "'": re.compile(r"(?:''|[^'])*'(?!')")}
+# A key and one closed quoted text, the only place on a line where what looks like a key is text.
+_TEXT = re.compile(_ITEM + _MAPPING_KEY + _PROPERTIES + rf"(?P<text>{_QUOTED})\s*(?:\s#.*)?")
+# Quoted text and comments come after the flow key, so they are consumed instead of searched.
+_FLOW = re.compile(rf"(?P<uses>[\[{{,]\s*(?P<quote>[\"']?)uses(?P=quote)\s*:)|{_QUOTED}|{_COMMENT}")
 # Where a mapping key can begin: the start of a line or list item, or inside a flow.
 _KEY = r"(?:^ *(?:- +)*|[\[{,]\s*)"
-_FLOW = r"[\[{,]\s*(?P<flow>[\"']?)uses(?P=flow)\s*:"
-_EXPLICIT = _KEY + r"\? +" + _PROPERTIES + r"(?P<explicit>[\"']?)uses(?P=explicit) *(?:[:,}\]#]|$)"
+_EXPLICIT = re.compile(_KEY + r"\? +" + _PROPERTIES + r"([\"']?)uses\1 *(?:[:,}\]#]|$)")
 _LETTERS = "".join(rf"(?:{letter}|\\(?:x|u00|U000000){ord(letter):x})" for letter in "uses")
-_ESCAPED = _KEY + r"(?:\? +)?" + _PROPERTIES + rf"\"(?=[^\"]*\\){_LETTERS}\" *(?::|$)"
-# Quoted text and comments come after the key, so they are consumed instead of searched.
-_UNREADABLE = re.compile(rf"(?P<found>{_FLOW}|{_EXPLICIT}|{_ESCAPED})|{_QUOTED}|{_COMMENT}")
+_ESCAPED = re.compile(_KEY + r"(?:\? +)?" + _PROPERTIES + rf"\"(?=[^\"]*\\){_LETTERS}\" *(?::|$)")
 _IMAGE = re.compile(
-    rf"{_KEY}(?P<quote>[\"']?)image(?P=quote) *:\s+{_PROPERTIES}[\"']?"
-    rf"(?P<found>docker://[^\s\"',\]}}]*)|{_QUOTED}|{_COMMENT}"
+    _KEY + r"([\"']?)image\1 *:\s+" + _PROPERTIES + r"[\"']?(?P<reference>docker://[^\s\"',\]}]*)"
 )
 _PINNED = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 _DIGEST = re.compile(r"docker://\S+@sha256:[0-9a-f]{64}")
@@ -55,25 +55,34 @@ def _check(file: str) -> Iterator[tuple[int, str]]:
             continue
         # An open quote only stops a block from opening: hiding a step on it would be a guess.
         block = None if quote else _block_indent(line)
+        closed = _CLOSE[quote].match(line) if quote else None
+        text = None if quote else _TEXT.fullmatch(line)
+        end = text.start("text") if text else len(line)
         quote = _open_quote(line, quote)
-        if line.lstrip().startswith("#"):
+        if line.lstrip().startswith("#") and not closed:
             continue
         uses = _USES.match(line)
-        image = _found(_IMAGE, line) if action else None
+        image = _IMAGE.search(line) if action else None
         problem = None
         if uses:
             problem = _problem(uses["rest"])
-        elif _found(_UNREADABLE, line):
+        elif _in_flow(line, closed.end() if closed else 0) or _disguised(line, end):
             problem = _problem("")
-        elif image:
-            problem = _image_problem(image)
+        elif image and image.start() < end:
+            problem = _image_problem(image["reference"])
         if problem:
             yield number, problem
 
 
-def _found(pattern: re.Pattern[str], line: str) -> str | None:
-    """The first match of a pattern outside the quoted text and comments it consumes."""
-    return next((match["found"] for match in pattern.finditer(line) if match["found"]), None)
+def _in_flow(line: str, closed: int) -> bool:
+    """A ``uses`` key in a flow, read from the line's start and from where a quote closed."""
+    return any(match["uses"] for start in {0, closed} for match in _FLOW.finditer(line, start))
+
+
+def _disguised(line: str, end: int) -> bool:
+    """A ``uses`` key written as ``? uses`` or with escapes, before the line's quoted text."""
+    found = (pattern.search(line) for pattern in (_EXPLICIT, _ESCAPED))
+    return any(match and match.start() < end for match in found)
 
 
 def _open_quote(line: str, quote: str | None) -> str | None:
