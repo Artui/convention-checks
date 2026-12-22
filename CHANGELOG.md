@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Some hooks report more than they did. When you raise `rev`:
+
+- pin a step that `pinned-actions` now reaches;
+- shorten a docstring that `comment-budget` no longer takes for a rendered one;
+- replace a signal that `no-django-signals` now sees, or exempt the file.
+
+### Changed
+
+- **`no-django-signals`** reports a signal brought by `import *` from a package
+  above it, such as `signals` from `django.db.models`, and one read from an
+  `__import__` call.
+
+### Fixed
+
+- **`pinned-actions`** reads the steps after a quoted value that runs over several
+  lines, or after a comment on a list item, that ends like the start of a block.
+  Before, it skipped them, and an unpinned `uses:` there passed.
+- **`pinned-actions`** reads a line with an escaped quote or an unknown escape in a
+  quoted key. Before, it reported the whole file as one it could not read.
+- **`pinned-actions`** no longer reports an `image:`, or a `uses` key in one of its
+  unusual forms, that is part of a quoted text or a comment.
+- **`check-changelog`** no longer takes a rule written `* * *` or `- - -` for an
+  entry, so two of them are not a repeated one.
+- **`comment-budget`** reads every YAML spelling of a false `members:`, such as
+  `off`, `no` and `FALSE`, and a `members:` inside `options: { }`. Before, the
+  members counted as rendered.
+- **`comment-budget`** accepts an en dash before the reason of a directive.
+
 ## [0.1.0] — 2026-12-22
 
 ### Added

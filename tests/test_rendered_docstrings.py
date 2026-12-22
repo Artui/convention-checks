@@ -35,6 +35,8 @@ def test_a_named_object_and_its_public_members(tmp_path: Path) -> None:
     "members",
     [
         "    options:\n      members: [add, drop]\n",
+        "    options: {members: [add, drop]}\n",
+        "    options: {heading_level: 3, 'members': [add, drop], filters: [total]}  # two\n",
         "    options:\n      members:\n        - add\n        - drop\n",
         "    options:\n\n      members:\n        - add\n        - drop\n      heading_level: 3\n",
     ],
@@ -47,16 +49,33 @@ def test_listed_members_are_the_only_ones(tmp_path: Path, members: str) -> None:
     assert not rendered.shows("shop.Cart.total")
 
 
-@pytest.mark.parametrize("value", ["false", "False", "false  # the class alone"])
-def test_members_false_lists_none(tmp_path: Path, value: str) -> None:
-    rendered = _rendered(tmp_path, f"::: shop.Cart\n    options:\n      members: {value}\n")
+@pytest.mark.parametrize(
+    "form", ["\n      members: {}", " {{members: {}}}", " {{a: 1, members: {}}}"]
+)
+@pytest.mark.parametrize(
+    "value", ["false", "False", "FALSE", "no", "No", "NO", "off", "Off", "OFF", "[]"]
+)
+@pytest.mark.parametrize("comment", ["", "  # the class alone"])
+def test_members_false_lists_none(tmp_path: Path, form: str, value: str, comment: str) -> None:
+    option = form.format(value)
+    rendered = _rendered(tmp_path, f"::: shop.Cart\n    options:{option}{comment}\n")
     assert rendered.shows("shop.Cart")
     assert not rendered.shows("shop.Cart.add")
     assert not rendered.shows("shop.Cart.false")
 
 
-def test_members_true_lists_none_of_them_apart(tmp_path: Path) -> None:
-    rendered = _rendered(tmp_path, "::: shop.Cart\n    options:\n      members: true\n")
+@pytest.mark.parametrize(
+    "options",
+    [
+        "\n      members: true",
+        "\n      members: yes",
+        " {members: true}",
+        " {members: on, show_source: false}",
+        " {inherited_members: false}",
+    ],
+)
+def test_members_true_lists_none_of_them_apart(tmp_path: Path, options: str) -> None:
+    rendered = _rendered(tmp_path, f"::: shop.Cart\n    options:{options}\n")
     assert rendered.shows("shop.Cart.add")
 
 

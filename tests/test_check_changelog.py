@@ -142,6 +142,18 @@ def test_what_follows_an_entry_is_not_part_of_it(report: Report) -> None:
     assert len(report(check_changelog, {"CHANGELOG.md": text})) == 1
 
 
+@pytest.mark.parametrize("rule", ["* * *", "- - -", "*  *  * ", "- - - - -", "* **"])
+def test_a_rule_is_not_an_entry(report: Report, rule: str) -> None:
+    text = f"## [0.2.0]\n- One.\n\n{rule}\n## [0.1.0]\n- Two.\n\n{rule}\n"
+    assert report(check_changelog, {"CHANGELOG.md": text}) == []
+
+
+@pytest.mark.parametrize("entry", ["* *", "- - x", "* - *"])
+def test_what_only_opens_like_a_rule_is_an_entry(report: Report, entry: str) -> None:
+    text = f"## [0.2.0]\n{entry}\n## [0.1.0]\n{entry}\n"
+    assert len(report(check_changelog, {"CHANGELOG.md": text})) == 1
+
+
 def test_entries_lost_from_unreleased(report: Report) -> None:
     report(check_changelog, {"CHANGELOG.md": ""})
     _commit(PENDING)

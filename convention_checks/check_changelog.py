@@ -11,6 +11,8 @@ _VERSION = re.compile(r"^## \[(?P<name>[^\]]+)\]")
 # The release numbers alone: a pre-release suffix is not ordered.
 _NUMBERS = re.compile(r"v?(\d+(?:\.\d+)*)")
 _MODULE_TAG = re.compile(r"`[a-z0-9][a-z0-9_/-]*/v[0-9]+\.[0-9]+\.[0-9]+`")
+# A thematic break, which opens like a bullet when its marks are spaced.
+_RULE = re.compile(r"(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}")
 _Block = tuple[str, int, list[tuple[int, str]]]
 
 
@@ -84,7 +86,7 @@ def _entries(body: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """Whole entries, since two may open with the same sentence and still differ."""
     found: list[tuple[int, str]] = []
     for number, line in body:
-        if line.startswith(("- ", "* ")):
+        if line.startswith(("- ", "* ")) and not _RULE.fullmatch(line):
             found.append((number, f"- {line[2:]}"))
         elif found and line.startswith(("  ", "\t")):
             start, entry = found[-1]

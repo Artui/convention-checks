@@ -37,10 +37,11 @@ consumer, on whatever Python runs pre-commit there, from 3.10 up.
   character class, each byte of a glyph would match on its own and flag ordinary
   punctuation.
 - **`pinned-actions` reads lines, not YAML**, because the standard library has no
-  YAML parser. When a form is unclear it reports it. Do not make it guess. Two
-  forms get past it, and the README lists both: a quoted value over several
-  lines whose inner line opens a block hides the steps after it, and an `image:`
-  given by an alias or on another line is not seen.
+  YAML parser. When a form is unclear it reports it. Do not make it guess. It
+  follows an open quote from line to line only to know that a line in it opens no
+  block; it never skips a `uses:` because of one, since a misread quote would then
+  hide a step. An `image:` given by an alias or on another line is not seen, and
+  the README says so.
 - **`comment-budget` counts rendered docstrings as free**, because they are the
   API reference. `RenderedDocstrings` follows re-exports to the definition, so a
   page may name the public import path.

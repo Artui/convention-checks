@@ -68,10 +68,15 @@ def _reached(tree: ast.Module) -> Iterator[tuple[int, str]]:
                 name = f"{node.module}.{alias.name}"
                 if _is_signal(name):
                     yield node.lineno, name
+                elif alias.name == "*":
+                    for exported in _exported(f"{node.module}."):
+                        bound.setdefault(exported, set()).add(f"{node.module}.{exported}")
                 else:
                     bound.setdefault(alias.asname or alias.name, set()).add(name)
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute):
+        if isinstance(node, ast.Attribute) or (
+            isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+        ):
             names = _dotted(node, bound)
         elif isinstance(node, ast.Call):
             names = {_imported_by_name(node, _importer(node.func, bound))}
@@ -86,15 +91,24 @@ def _is_signal(name: str) -> bool:
     return any(name == signal or name.startswith(f"{signal}.") for signal in _SIGNALS)
 
 
+def _exported(package: str) -> set[str]:
+    """The names on the way to a signal that ``import *`` can bring from a package."""
+    below = (signal[len(package) :] for signal in _SIGNALS if signal.startswith(package))
+    return {name.partition(".")[0] for name in below}
+
+
 def _dotted(node: ast.expr, bound: _Bound) -> set[str]:
-    """Every name ``models.signals`` can stand for; ``__import__`` returns a top package."""
+    """Every name ``models.signals`` can stand for, from an import or a call of an importer."""
     if isinstance(node, ast.Attribute):
         return {f"{base}.{node.attr}" for base in _dotted(node.value, bound)}
     if isinstance(node, ast.Name):
         return bound.get(node.id, set())
     if isinstance(node, ast.Call):
         importer = _importer(node.func, bound)
-        return set() if importer == "__import__" else {_imported_by_name(node, importer)}
+        name = _imported_by_name(node, importer)
+        has_fromlist = len(node.args) > 3 or "fromlist" in {key.arg for key in node.keywords}
+        returns_top = importer == "__import__" and not has_fromlist
+        return {name.partition(".")[0] if returns_top else name}
     return set()
 
 

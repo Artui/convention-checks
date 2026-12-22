@@ -69,14 +69,15 @@ Not counted:
 - directives in the form a tool reads: `# noqa` with or without codes,
   `# pragma:`, the two type-checker `ignore` comments, the `# fmt:`, `# isort:`
   and `# ruff:` actions, a `# v1.2.3` pin and a `--8<--` snippet marker. A reason
-  may follow, opened by `-`, a dash, `(` or `#`; `pragma:` takes any text. Prose
+  may follow, opened by `-`, an en or em dash, `(` or `#`; `pragma:` takes any text. Prose
   that only starts like a directive, such as `# pragmatic choice`, counts;
 - a shebang on the first line, and a `# -*- coding: utf-8 -*-` line on the first
   two;
 - files under `migrations/` and `.venv/`;
 - a docstring your documentation renders. In a project with a `mkdocs.yml`, that
   is every object a `:::` directive under `docs/` names, and its public members
-  unless `members:` lists them or is `false`. A definition inside a function is
+  unless `members:` lists them or is false in any YAML spelling, also inside
+  `options: { }`. A definition inside a function is
   never rendered. A re-export is followed to its definition. The comments around
   the docstring still count.
 
@@ -116,11 +117,12 @@ The signal modules are `django.dispatch` and those of `django.core`,
 
 - an `import` or `from ... import` of a signal module, or of a name in one;
 - an attribute that reaches one from an imported name, such as `models.signals`.
-  A name imported from two places counts as either;
+  A name imported from two places counts as either, and `import *` from a package
+  above a signal brings that signal;
 - a string naming one, given to `__import__`, `import_module` or
   `import_string`, also under an imported alias. A relative name is resolved
   against a `package` written as a string;
-- an attribute read from an `import_module` or `import_string` call;
+- an attribute read from an `import_module`, `import_string` or `__import__` call;
 - the signals reached outside those modules: `user_logged_in`,
   `user_logged_out` and `user_login_failed` of `django.contrib.auth`; the model
   signals `django.db.models.base` imports; and `file_changed` and
@@ -154,9 +156,9 @@ A path starting with `./` needs no pin, and a `docker://` image needs its
 
 Limits, because the hook reads lines rather than YAML:
 
-- a quoted value that runs over several lines, such as a `run:`, can hold a line
-  that looks like the start of a block, and the steps after it are then not read.
-  Keep a quoted value on one line, or write it as a block with `|`;
+- a line inside a quoted value that runs over several lines is read like any
+  other, so a `uses:` in that text is reported. Write the value as a block with
+  `|`, whose text is not read;
 - an `image:` whose value is an alias, or is on another line, is not seen.
 
 ### check-changelog
@@ -172,7 +174,8 @@ reports:
   pre-release suffix is not ordered;
 - `[Unreleased]` below a release;
 - a `###` section that appears twice in one version;
-- an entry that appears twice, byte for byte, whether `-` or `*` opens it;
+- an entry that appears twice, byte for byte, whether `-` or `*` opens it. A rule
+  such as `* * *` is not an entry;
 - no `[Unreleased]` heading, when `HEAD` had one;
 - an entry that was under `[Unreleased]` in `HEAD` and is now under a version
   `HEAD` already had;

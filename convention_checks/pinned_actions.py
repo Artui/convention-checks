@@ -12,22 +12,28 @@ _VALUE = re.compile(
     r"\s+(?:\"(?P<double>[^\"]*)\"|'(?P<single>[^']*)'|(?P<plain>[^\s\"'&*!|>{\[#]\S*))"
     r"(?:\s+(?P<comment>#.*?))?\s*"
 )
-# Quoted text and comments come after the flow key, so they are consumed instead of searched.
-_FLOW = re.compile(
-    r"(?P<uses>[\[{,]\s*(?P<quote>[\"']?)uses(?P=quote)\s*:)"
-    r"|(?<!\w)\"(?:\\.|[^\"\\])*\"|(?<!\w)'(?:''|[^'])*'|(?:^|\s)#.*"
-)
+_PROPERTIES = r"(?:[&!]\S+ +)*"
+_QUOTED = r"(?<!\w)\"(?:\\.|[^\"\\])*\"|(?<!\w)'(?:''|[^'])*'"
+_COMMENT = r"(?:^|\s)#.*"
+_MAPPING_KEY = r"(?:\"(?:\\.|[^\"\\])*\"|'[^']*'|[^\s:#\"'](?:[^:#]|(?<!\s)#)*) *:\s+"
 _BLOCK = re.compile(
-    _ITEM + r"(?P<key>(?:\"[^\"]*\"|'[^']*'|[^\s:#\"'][^:]*) *:\s+)?"
-    r"(?:[&!]\S+ +)*[|>][-+\d]*\s*(?:\s#.*)?$"
+    _ITEM + rf"(?P<key>{_MAPPING_KEY})?" + _PROPERTIES + r"[|>][-+\d]*\s*(?:\s#.*)?$"
 )
+# Where a value that may hold quoted text starts: with a quote, or a flow of them.
+_QUOTABLE = re.compile(_ITEM + rf"(?:{_MAPPING_KEY})?" + _PROPERTIES + r"(?=[\"'\[{])")
+_OPEN = re.compile(rf"{_QUOTED}|{_COMMENT}|(?<!\w)(?P<open>[\"'])")
+_CLOSE = {'"': re.compile(r"(?:\\.|[^\"\\])*\""), "'": re.compile(r"(?:''|[^'])*'(?!')")}
 # Where a mapping key can begin: the start of a line or list item, or inside a flow.
 _KEY = r"(?:^ *(?:- +)*|[\[{,]\s*)"
-_PROPERTIES = r"(?:[&!]\S+ +)*"
-_EXPLICIT = re.compile(_KEY + r"\? +" + _PROPERTIES + r"([\"']?)uses\1 *(?:[:,}\]#]|$)")
-_ESCAPED = re.compile(_KEY + r"(?:\? +)?" + _PROPERTIES + r"\"(?P<key>[^\"]*\\[^\"]*)\" *(?::|$)")
+_FLOW = r"[\[{,]\s*(?P<flow>[\"']?)uses(?P=flow)\s*:"
+_EXPLICIT = _KEY + r"\? +" + _PROPERTIES + r"(?P<explicit>[\"']?)uses(?P=explicit) *(?:[:,}\]#]|$)"
+_LETTERS = "".join(rf"(?:{letter}|\\(?:x|u00|U000000){ord(letter):x})" for letter in "uses")
+_ESCAPED = _KEY + r"(?:\? +)?" + _PROPERTIES + rf"\"(?=[^\"]*\\){_LETTERS}\" *(?::|$)"
+# Quoted text and comments come after the key, so they are consumed instead of searched.
+_UNREADABLE = re.compile(rf"(?P<found>{_FLOW}|{_EXPLICIT}|{_ESCAPED})|{_QUOTED}|{_COMMENT}")
 _IMAGE = re.compile(
-    _KEY + r"([\"']?)image\1 *:\s+" + _PROPERTIES + r"[\"']?(?P<reference>docker://[^\s\"',\]}]*)"
+    rf"{_KEY}(?P<quote>[\"']?)image(?P=quote) *:\s+{_PROPERTIES}[\"']?"
+    rf"(?P<found>docker://[^\s\"',\]}}]*)|{_QUOTED}|{_COMMENT}"
 )
 _PINNED = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 _DIGEST = re.compile(r"docker://\S+@sha256:[0-9a-f]{64}")
@@ -42,31 +48,41 @@ def pinned_actions(argv: Sequence[str] | None = None) -> int:
 
 def _check(file: str) -> Iterator[tuple[int, str]]:
     block: int | None = None
+    quote: str | None = None
     action = Path(file).name in ("action.yml", "action.yaml")
     for number, line in enumerate(Path(file).read_text(encoding="utf-8").splitlines(), 1):
         if block is not None and (not line.strip() or _indent(line) > block):
             continue
-        block = _block_indent(line)
+        # An open quote only stops a block from opening: hiding a step on it would be a guess.
+        block = None if quote else _block_indent(line)
+        quote = _open_quote(line, quote)
         if line.lstrip().startswith("#"):
             continue
         uses = _USES.match(line)
-        image = _IMAGE.search(line) if action else None
+        image = _found(_IMAGE, line) if action else None
         problem = None
         if uses:
             problem = _problem(uses["rest"])
-        elif any(match["uses"] for match in _FLOW.finditer(line)) or _disguised(line):
+        elif _found(_UNREADABLE, line):
             problem = _problem("")
         elif image:
-            problem = _image_problem(image["reference"])
+            problem = _image_problem(image)
         if problem:
             yield number, problem
 
 
-def _disguised(line: str) -> bool:
-    """A ``uses`` key written as ``? uses`` or with escapes."""
-    return bool(_EXPLICIT.search(line)) or any(
-        match["key"].encode("ascii", "backslashreplace").decode("unicode_escape") == "uses"
-        for match in _ESCAPED.finditer(line)
+def _found(pattern: re.Pattern[str], line: str) -> str | None:
+    """The first match of a pattern outside the quoted text and comments it consumes."""
+    return next((match["found"] for match in pattern.finditer(line) if match["found"]), None)
+
+
+def _open_quote(line: str, quote: str | None) -> str | None:
+    """The quote still open where this line ends, given the one open where it starts."""
+    start = _CLOSE[quote].match(line) if quote else _QUOTABLE.match(line)
+    if not start:
+        return quote
+    return next(
+        (match["open"] for match in _OPEN.finditer(line, start.end()) if match["open"]), None
     )
 
 
