@@ -46,8 +46,13 @@ consumer, on whatever Python runs pre-commit there, from 3.10 up.
 - **`comment-budget` counts rendered docstrings as free**, because they are the
   API reference. `RenderedDocstrings` follows re-exports to the definition, so a
   page may name the public import path.
-- **`one-export` does not check that a file is named for its export.** `apps.py`,
-  `conf.py` and management commands have names the framework fixes.
+- **`one-export` compares a file's name without its underscores**, because an
+  acronym has no single snake_case spelling. Do not make it stricter: the
+  message gives one spelling and accepts the others.
+- **Only one-off files keep a name that is not their export's**: `apps.py`,
+  `conf.py`, `settings.py`, `manage.py`, `__main__.py` and management commands.
+  A file named for a kind of thing, such as `models.py` or `checks.py`, is meant
+  to be a package.
 - **The last CHANGELOG check compares with `HEAD`**, so it can only fail at commit
   time. It cannot be made to work in CI without a base revision.
 

@@ -8,7 +8,7 @@
   require_serial: true
 
 - id: one-export
-  name: 'one public top-level class or function per file'
+  name: 'one public top-level class or function per file, which is named for it'
   description: 'Exempts utils.py, __init__.py, migrations and templatetags; --exempt=PATH adds a file.'
   entry: one-export
   language: python
