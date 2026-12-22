@@ -12,7 +12,7 @@ Add the repository to `.pre-commit-config.yaml` with the hooks you want:
 ```yaml
 repos:
   - repo: https://github.com/Artui/convention-checks
-    rev: v0.1.0
+    rev: v0.2.0
     hooks:
       - id: comment-budget
       - id: one-export

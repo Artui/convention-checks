@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-22
+
 Some hooks report more than they did. When you raise `rev`:
 
 - pin a step that `pinned-actions` now reaches;
@@ -62,5 +64,6 @@ Some hooks report more than they did. When you raise `rev`:
 - The Python hooks fail when they are given no file, and report a file they
   cannot parse, so neither reads as a pass.
 
-[Unreleased]: https://github.com/Artui/convention-checks/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Artui/convention-checks/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Artui/convention-checks/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Artui/convention-checks/releases/tag/v0.1.0
