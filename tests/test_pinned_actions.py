@@ -37,6 +37,12 @@ DIGEST = "docker://alpine@sha256:" + "a" * 64
         '"a\\tkey": x',
         'run: echo "us\\x65s: x"',
         "image: docker://alpine",
+        '- "say \\": hi"',
+        '- "a\\q\\x6": x',
+        '- "us\\x65"',
+        '- "us\\x65s", x',
+        '- name: "a, {? uses} literally"',
+        "- name: 'a, \"us\\x65s\": x'",
     ],
 )
 def test_a_pinned_or_unrelated_line_passes(report: Report, line: str) -> None:
@@ -102,6 +108,12 @@ def test_an_image_without_a_digest(report: Report, tag: str) -> None:
         '"\\u0075ses": a/b@v4',
         '? "us\\x65s"',
         '- {name: a, "us\\x65s": a/b@v4}',
+        '- {name: "say \\"", "\\U00000075\\u0073e\\x73": a/b@v4}',
+        '- {name: "a", ? uses: a/b@v4}',
+        '- &a "us\\x65s": a/b@v4',
+        '- "us\\x65s": "a/b@v4"',
+        "- {name: a 'b, \"us\\x65s\": 'a/b@v4'}",
+        "- {name: a 'b, ? uses : 'a/b@v4'}",
     ],
 )
 def test_a_form_that_cannot_be_read_is_not_a_pass(report: Report, line: str) -> None:
@@ -116,6 +128,7 @@ def test_a_form_that_cannot_be_read_is_not_a_pass(report: Report, line: str) -> 
         "- run: >-",
         "- run: |2+  # why",
         "- 'run': |",
+        "- c#: |",
         "- &a run: &b |",
         "- |",
         "- - >",
@@ -145,6 +158,7 @@ def test_an_empty_reference_is_not_a_pass(report: Report) -> None:
         ("run:\n  |\n  text\nuses: a/b@v1\n", 4),
         ("- name: a or |\n    uses: a/b@v1\n", 2),
         ("- name: 'a: |'\n  uses: a/b@v1\n", 2),
+        ("- # why: |\n  uses: a/b@v1\n", 2),
         ("- run: |\n    one\n- run: |\n    two\n- uses: a/b@v1\n", 5),
     ],
 )
@@ -163,6 +177,7 @@ def test_a_step_after_a_block_is_read(report: Report, text: str, number: int) ->
         "  image: &i {}",
         "- image: {}",
         "runs: {{using: docker, image: {}}}",
+        "runs: {{using: 'docker', \"image\": '{}'}}",
     ],
 )
 @pytest.mark.parametrize("name", ["action.yml", "shop/action.yaml"])
@@ -180,12 +195,119 @@ def test_a_docker_action_image(report: Report, form: str, name: str) -> None:
         "  # image: docker://alpine",
         "  image:",
         "  base-image: docker://alpine",
+        'description: "Runs it, image: docker://alpine"',
+        "description: 'Runs it, image: docker://alpine'",
     ],
 )
 def test_what_is_not_a_docker_image_reference(report: Report, line: str) -> None:
     assert report(pinned_actions, {"action.yml": f"runs:\n{line}\n"}) == []
 
 
-def test_a_quoted_value_over_several_lines_can_hide_a_step(report: Report) -> None:
-    text = 'steps:\n  - run: "one\nx: |\n      two"\n  - uses: a/b@v1\n'
+@pytest.mark.parametrize(
+    "value",
+    [
+        'run: "one\nx: |\n      two"',
+        "run: 'one\nx: |\n      two'",
+        "run: 'it''s\nx: |\n      two'",
+        "run: 'one\nit''s\nx: |\n      two'",
+        'run: "a \\" b\nx: |\n      two"',
+        'run: "one\n\\"\nx: |\n      two"',
+        'run: "one\n# two\nx: |\n      three"',
+        'run: &a "one\nx: |\n      two"',
+        'run:\n      "one\nx: |\n      two"',
+        '"say \\": |\n      two"',
+        'with: {a: "b", c: "one\nx: |\n      two"}',
+        'with: ["one", "two\nthree", "four\nx: |\n      five"]',
+        'with: ["one\ntwo.", "three\nx: |\n      four"]',
+    ],
+)
+def test_a_quoted_value_over_several_lines_hides_no_step(report: Report, value: str) -> None:
+    text = f"steps:\n  - {value}\n  - uses: a/b@v1\n"
+    (line,) = report(pinned_actions, {"ci.yml": text})
+    assert line.startswith(f"ci.yml:{text.count(chr(10))}: 'a/b@v1' is not a commit SHA")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        '"one\n    two"',
+        "'it''s'",
+        '"a \\" b"',
+        "don't",
+        'echo "one',
+        "a # it's \"open",
+        "[a, 'b'] # it's",
+        "[a] # 't",
+        "[it's]",
+        "'one\n    it''s'",
+        'a\n  - "b: |\n      two"\n  - name: c',
+    ],
+)
+def test_a_block_after_a_closed_quote_is_still_text(report: Report, value: str) -> None:
+    text = f"steps:\n  - name: {value}\n    run: |\n      uses: a/b@v1\n"
     assert report(pinned_actions, {"ci.yml": text}) == []
+
+
+@pytest.mark.parametrize("quote", ["'", '"'])
+def test_a_step_named_inside_a_long_quoted_value_is_reported(report: Report, quote: str) -> None:
+    text = f"- run: {quote}one\n  uses: a/b@v1\n  two{quote}\n"
+    assert len(report(pinned_actions, {"ci.yml": text})) == 1
+
+
+@pytest.mark.parametrize("ending", ["two.", "two #3", "# two"])
+@pytest.mark.parametrize("quote", ["'", '"'])
+@pytest.mark.parametrize(
+    "key",
+    ['"us\\x65s": a/b@v4', "? uses : 'a/b@v4'", "uses: 'a/b@v4'", 'uses: "a/b@v4"'],
+)
+def test_a_key_after_a_quote_that_closes_is_read(
+    report: Report, ending: str, quote: str, key: str
+) -> None:
+    text = f"- {{name: {quote}one\n  {ending}{quote}, {key}}}\n"
+    (line,) = report(pinned_actions, {"ci.yml": text})
+    assert line.startswith("ci.yml:2: this uses: cannot be read")
+
+
+def test_a_lone_quote_in_a_flow_can_hide_a_key(report: Report) -> None:
+    text = "- {name: a 'b, uses: 'a/b@v4'}\n"
+    assert report(pinned_actions, {"ci.yml": text}) == []
+
+
+@pytest.mark.parametrize("ending", ["two.", "two #3", "# two"])
+@pytest.mark.parametrize("image", ["docker://a", '"docker://a"', "'docker://a'"])
+def test_an_image_after_a_quote_that_closes_is_read(
+    report: Report, ending: str, image: str
+) -> None:
+    text = f'runs: {{using: docker, x: "one\n  {ending}", image: {image}}}\n'
+    (line,) = report(pinned_actions, {"action.yml": text})
+    assert line.startswith("action.yml:2: docker://a names an image")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "description: {a: 'one, image: docker://a'}\n",
+        "description: one # {image: docker://a}\n",
+        'description: "one\n  two, image: docker://a"\n',
+        'runs: {name: one\n  "two, image: docker://a, x: "\n  "}\n',
+        'name: foo\n  "bar\nrun: |\n  image: docker://a\n',
+    ],
+)
+def test_text_that_is_reported_because_it_may_be_a_key(report: Report, text: str) -> None:
+    assert len(report(pinned_actions, {"action.yml": text})) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        ('- {"a: ": " #", "us\\x65s": a/b@v4}\n', 1),
+        ('- {"a: ": " #", image: docker://a}\n', 1),
+        ("- [\"Note: 'x' #1\", {? uses : a/b@v4}]\n", 1),
+        ("- {'x: ', ? uses : a/b@v4, y: '\n  z'}\n", 1),
+        ("- {name: 'one\n  two: ', ? uses : a/b@v4, z: '\n  '}\n", 2),
+        ('- name: foo\n    "bar\n- {uses: a/b@v4, x: "y"}\n', 3),
+    ],
+)
+def test_a_key_between_two_quoted_texts_is_read(report: Report, text: str, number: int) -> None:
+    (line,) = report(pinned_actions, {"action.yml": text})
+    assert line.startswith(f"action.yml:{number}: ")

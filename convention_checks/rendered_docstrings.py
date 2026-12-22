@@ -6,7 +6,11 @@ import tokenize
 from pathlib import Path
 
 _DIRECTIVE = re.compile(r"^:::\s+([\w.]+)\s*$")
-_MEMBERS = re.compile(r"\s+members:\s*(\[.*\]|false|False)?(?:\s+#.*)?\s*$")
+# On a line of its own or inside ``options: {}``, with every false of YAML 1.1, which mkdocs reads.
+_MEMBERS = re.compile(
+    r"\s+(?:options:\s*\{(?:.*,)?\s*)?(?P<quote>[\"']?)members(?P=quote):\s*"
+    r"(?P<listed>\[[^\]]*\]|false|False|FALSE|no|No|NO|off|Off|OFF)?\s*(?:[,}].*)?(?:\s#.*)?$"
+)
 _MEMBER = re.compile(r"\s+-\s+\w+")
 _MAX_REEXPORTS = 8
 
@@ -87,8 +91,8 @@ def _members(lines: list[str], start: int) -> set[str] | None:
             break
         option = _MEMBERS.match(line)
         if option:
-            listed = option[1] if option[1] and option[1].startswith("[") else ""
-            members = set(re.findall(r"\w+", listed))
+            listed = option["listed"] or ""
+            members = set(re.findall(r"\w+", listed)) if listed.startswith("[") else set()
             for item in lines[index + 1 :]:
                 if not _MEMBER.match(item):
                     break

@@ -23,7 +23,7 @@ _DIRECTIVE = re.compile(
     rf"|ruff:\s*(?:noqa{_CODES}|isort:\s*\w+|(?:disable|enable|ignore|file-ignore){_RULES})"
     r"|v\d+(?:\.\d+)+(?:-[\w.]+)?"
     r"|--8<--(?:\s+(?:\[[^\]]*\]|\"[^\"]*\"|'[^']*'))?"
-    r")(?:\s+[-\u2014(#].*)?\s*)"
+    r")(?:\s+[-\u2013\u2014(#].*)?\s*)"
 )
 _CODING = re.compile(r"#.*-\*-.*coding[:=]\s*[-\w.]+.*-\*-\s*")
 _SKIPPED_DIRECTORIES = {"migrations", ".venv"}

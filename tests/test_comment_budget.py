@@ -74,6 +74,7 @@ def test_within_budget(report: Report, source: str) -> None:
         "# noqa:E501,F401",
         "# noqa: BLE001 - reported below",
         "# noqa: BLE001 \u2014 the backstop",
+        "# noqa: BLE001 \u2013 the backstop",
         "# noqa: B904 -- the case",
         "# noqa: F401  (reached below)",
         "# noqa: E501  # ty: ignore[x]",
