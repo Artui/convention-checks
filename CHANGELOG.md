@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`check-changelog` reports more than it did. When it reports an entry after a
+merge, move the entry back under `[Unreleased]` if it is not released yet. If it
+corrects a released entry, restore the merged side's text and make the correction
+in a commit after the merge.
+
+### Changed
+
+- **`check-changelog`** also fails on an entry under a version that the merged
+  side has without it. Before, it passed when the merged branch had just made
+  that release, because the version was new to `HEAD`. It looks while a merge is
+  in progress and when `HEAD` is a merge commit. A merge without a conflict runs
+  no hook, so run `pre-commit run check-changelog --all-files` after one.
+
 ## [0.3.0] — 2026-12-22
 
 `one-export` reports more than it did. When you raise `rev`, rename each file it

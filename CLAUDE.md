@@ -54,8 +54,11 @@ consumer, on whatever Python runs pre-commit there, from 3.10 up.
   commands, and the test files a runner finds by name.
   A file named for a kind of thing, such as `models.py` or `checks.py`, is meant
   to be a package.
-- **The last CHANGELOG check compares with `HEAD`**, so it can only fail at commit
-  time. It cannot be made to work in CI without a base revision.
+- **Some CHANGELOG checks compare with `HEAD`**, so they can only fail at commit
+  time. They cannot be made to work in CI without a base revision. The one for a
+  merge compares with the merged side, `MERGE_HEAD` or `HEAD^2`, so it also works
+  on a committed merge. A missing second parent is the one case that passes
+  unchecked, because a shallow clone always lacks it.
 
 ## Traps
 

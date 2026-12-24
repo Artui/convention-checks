@@ -207,14 +207,33 @@ reports:
 - no `[Unreleased]` heading, when `HEAD` had one;
 - an entry that was under `[Unreleased]` in `HEAD` and is now under a version
   `HEAD` already had;
-- `[Unreleased]` with entries in `HEAD` and none now, when no version was added.
+- `[Unreleased]` with entries in `HEAD` and none now, when no version was added;
+- after a merge, an entry under a version that the merged side has without that
+  entry.
 
 In a repository that releases several modules, a new `module/vX.Y.Z` tag under
-`## Adapters` counts as a release, so the last two do not fail on that commit.
-An entry reworded as it moves is seen only by the last one.
+`## Adapters` counts as a release, so the last three do not fail on that commit.
+Of the three before the last, only the `[Unreleased]` one sees an entry reworded
+as it moves.
 
-The last three compare with `HEAD`, so they work at commit time. In CI the file
-is `HEAD`, and they cannot fail.
+Those three compare with `HEAD`, so they work at commit time. In CI the file is
+`HEAD`, and they cannot fail.
+
+The last one compares with `MERGE_HEAD` while a merge is in progress, and with
+the second parent when `HEAD` is a merge commit. A merge without a conflict runs
+no pre-commit hook, so after merging a branch that made a release, run it by hand:
+
+```bash
+pre-commit run check-changelog --all-files
+```
+
+It cannot tell unreleased work from a released entry that one side corrected, so
+it reports both, and the message says what to do for each. It reads one merged
+branch, the first of an octopus merge. Where the second parent is missing, as in
+a shallow clone, it reports nothing. In a pull request job that fetches the full
+history, `HEAD` is the merge GitHub made and the second parent is the pull
+request, so a released entry corrected on the target branch is reported until the
+pull request is updated.
 
 ### Text guards
 
