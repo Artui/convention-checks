@@ -507,6 +507,15 @@ def test_an_entry_both_parents_answer_for_is_reported_once(report: Report) -> No
     assert line.startswith("CHANGELOG.md:7: '- Stacked.' is under [0.1.0]")
 
 
+def test_a_release_made_in_the_merge_itself(report: Report) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED)
+    _git("checkout", "-q", "base")
+    _git("merge", "--no-commit", "stacked")
+    released = BUMPED.replace("## [0.2.0]", "## [0.3.0]\n\n- Stacked.\n\n## [0.2.0]")
+    assert report(check_changelog, {"CHANGELOG.md": released}) == []
+
+
 def test_an_entry_filed_in_the_commit_after_a_merge(report: Report) -> None:
     report(check_changelog, {"CHANGELOG.md": ""})
     _diverge(BASE, STACKED, BUMPED)
