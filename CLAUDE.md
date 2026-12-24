@@ -57,8 +57,8 @@ consumer, on whatever Python runs pre-commit there, from 3.10 up.
 - **Some CHANGELOG checks compare with `HEAD`**, so they can only fail at commit
   time. They cannot be made to work in CI without a base revision. The one for a
   merge compares with the merged side, `MERGE_HEAD` or `HEAD^2`, so it also works
-  on a committed merge. A missing second parent is the one case that passes
-  unchecked, because a shallow clone always lacks it.
+  on a committed merge. A missing second parent passes unchecked, because a clone
+  of depth 1, the default in CI, lacks it. The README lists what else it cannot see.
 
 ## Traps
 

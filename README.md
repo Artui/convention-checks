@@ -212,7 +212,10 @@ reports:
   entry.
 
 In a repository that releases several modules, a new `module/vX.Y.Z` tag under
-`## Adapters` counts as a release, so the last three do not fail on that commit.
+`## Adapters` counts as a release. The two checks above the last do not fail on
+that commit, and the last one is off while the file has a tag that the merged side
+lacks.
+
 Of the three before the last, only the `[Unreleased]` one sees an entry reworded
 as it moves.
 
@@ -220,20 +223,28 @@ Those three compare with `HEAD`, so they work at commit time. In CI the file is
 `HEAD`, and they cannot fail.
 
 The last one compares with `MERGE_HEAD` while a merge is in progress, and with
-the second parent when `HEAD` is a merge commit. A merge without a conflict runs
-no pre-commit hook, so after merging a branch that made a release, run it by hand:
+the second parent when `HEAD` is a merge commit. A merge without a conflict does
+not run git's `pre-commit` hook. It runs `pre-merge-commit`, but before git records
+the merged side, so there the check has nothing to compare with and passes. After
+merging a branch that made a release, run it by hand:
 
 ```bash
 pre-commit run check-changelog --all-files
 ```
 
 It cannot tell unreleased work from a released entry that one side corrected, so
-it reports both, and the message says what to do for each. It reads one merged
-branch, the first of an octopus merge. Where the second parent is missing, as in
-a shallow clone, it reports nothing. In a pull request job that fetches the full
-history, `HEAD` is the merge GitHub made and the second parent is the pull
-request, so a released entry corrected on the target branch is reported until the
-pull request is updated.
+it reports both, and the message says what to do for each. In a pull request job
+that fetches the second parent, `HEAD` is the merge GitHub made and that parent is
+the pull request, so a released entry corrected on the target branch is reported
+until the pull request is updated.
+
+It does not see:
+
+- a rebase or a squash merge, which record no merged side;
+- a merge whose second parent is missing, as in a clone of depth 1;
+- an entry of the merged branch filed under a release of the branch it was merged
+  into, such as a pull request that is behind a release;
+- any branch of an octopus merge but the first.
 
 ### Text guards
 

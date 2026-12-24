@@ -17,8 +17,9 @@ in a commit after the merge.
 - **`check-changelog`** also fails on an entry under a version that the merged
   side has without it. Before, it passed when the merged branch had just made
   that release, because the version was new to `HEAD`. It looks while a merge is
-  in progress and when `HEAD` is a merge commit. A merge without a conflict runs
-  no hook, so run `pre-commit run check-changelog --all-files` after one.
+  in progress and when `HEAD` is a merge commit. A merge without a conflict does
+  not run the `pre-commit` hook, so run
+  `pre-commit run check-changelog --all-files` after one.
 
 ## [0.3.0] — 2026-12-22
 
