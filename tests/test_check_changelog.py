@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 
 import pytest
@@ -44,7 +45,9 @@ def _commit(text: str) -> None:
     with open("CHANGELOG.md", "w", encoding="utf-8") as handle:
         handle.write(text)
     identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=no"]
-    for command in (["init", "-q"], ["add", "."], [*identity, "commit", "-qm", "x"]):
+    inside = subprocess.run(["git", "rev-parse"], capture_output=True, check=False).returncode == 0
+    start = [] if inside else [["init", "-q"]]
+    for command in (*start, ["add", "."], [*identity, "commit", "-qm", "x"]):
         subprocess.run(["git", *command], check=True)
 
 
@@ -264,6 +267,170 @@ def test_a_changelog_in_a_subdirectory_is_compared_too(
     report: Report, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     report(check_changelog, {"web/a": "", "CHANGELOG.md": ""}, "CHANGELOG.md")
+    _git("init", "-q")
     monkeypatch.chdir("web")
     _commit(PENDING)
     assert len(report(check_changelog, {"CHANGELOG.md": RELEASED})) == 1
+
+
+BASE = "## [Unreleased]\n\n- Base.\n\n## [0.1.0]\n\n- First.\n"
+STACKED = BASE.replace("- Base.\n", "- Base.\n- Stacked.\n")
+BUMPED = BASE.replace("- Base.", "## [0.2.0]\n\n- Base.")
+MISFILED = STACKED.replace("- Base.", "## [0.2.0]\n\n- Base.")
+CORRECT = BUMPED.replace("## [0.2.0]", "- Stacked.\n\n## [0.2.0]")
+
+
+def _git(*arguments: str) -> None:
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=no"]
+    subprocess.run(["git", *identity, *arguments], check=True, capture_output=True)
+
+
+def _diverge(base: str, stacked: str, bumped: str) -> None:
+    """Leave the stacked branch checked out, with its base one commit further on."""
+    _commit(base)
+    _git("branch", "-M", "base")
+    _git("checkout", "-qb", "stacked")
+    _commit(stacked)
+    _git("checkout", "-q", "base")
+    _commit(bumped)
+    _git("checkout", "-q", "stacked")
+
+
+def _changelog() -> str:
+    with open("CHANGELOG.md", encoding="utf-8") as handle:
+        return handle.read()
+
+
+@pytest.mark.parametrize("merge", [["--no-commit"], ["--no-edit"]])
+def test_an_entry_a_clean_merge_filed_under_the_version_it_brought(
+    report: Report, merge: list[str]
+) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED)
+    _git("merge", *merge, "base")
+    assert _changelog() == MISFILED
+    (line,) = report(check_changelog, {}, "CHANGELOG.md")
+    assert line.startswith("CHANGELOG.md:6: '- Stacked.' is under [0.2.0], which the merged side")
+    assert "move it back under [Unreleased]" in line
+    assert "in a commit after the merge" in line
+    assert report(check_changelog, {"CHANGELOG.md": CORRECT}) == []
+
+
+@pytest.mark.parametrize("merge", [["--no-commit"], ["--no-edit"]])
+def test_a_released_entry_the_branch_had_reworded(report: Report, merge: list[str]) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    reworded = BASE.replace("- First.", "- First, reworded.")
+    _diverge(BASE, reworded, BASE.replace("- Base.", "- Base.\n- More."))
+    _git("merge", *merge, "base")
+    (line,) = report(check_changelog, {}, "CHANGELOG.md")
+    assert line.startswith("CHANGELOG.md:8: '- First, reworded.' is under [0.1.0]")
+    assert "If it corrects that release, restore the merged side's text" in line
+
+
+def test_a_correction_in_the_commit_after_a_merge(report: Report) -> None:
+    report(check_changelog, {"CHANGELOG.md": "", "other": ""}, "CHANGELOG.md")
+    _diverge(BASE, STACKED, BUMPED)
+    _git("merge", "--no-commit", "base")
+    _commit(CORRECT)
+    corrected = CORRECT.replace("- First.", "- First, reworded.")
+    assert report(check_changelog, {"CHANGELOG.md": corrected}) == []
+
+
+@pytest.mark.parametrize("merge", [["--no-commit"], ["--no-edit"]])
+@pytest.mark.parametrize(
+    ("base", "stacked", "bumped"),
+    [
+        pytest.param(
+            BASE,
+            BUMPED,
+            BASE.replace("- First.", "- First.\n\nA note."),
+            id="the branch made the release",
+        ),
+        pytest.param(
+            BASE.replace("- Base.", "### Added\n\n- Base.\n\n### Fixed\n\n- Fix."),
+            BASE.replace("- Base.", "- Stacked.\n\n### Added\n\n- Base.\n\n### Fixed\n\n- Fix."),
+            BASE.replace("- Base.", "### Added\n\n- Base.\n\n## [0.2.0]\n\n### Fixed\n\n- Fix."),
+            id="the entry stays unreleased",
+        ),
+        pytest.param(
+            BASE,
+            MOVED + "\n## Adapters\n\n`web/v0.2.0` ships it.\n",
+            "# Changelog\n\n" + BASE,
+            id="the branch tagged a module",
+        ),
+    ],
+)
+def test_a_merge_that_misfiles_nothing(
+    report: Report, merge: list[str], base: str, stacked: str, bumped: str
+) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(base, stacked, bumped)
+    _git("merge", *merge, "base")
+    assert report(check_changelog, {}, "CHANGELOG.md") == []
+
+
+def test_a_squash_merged_base(report: Report) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED)
+    _git("merge", "--no-commit", "base")
+    _commit(CORRECT)
+    _git("checkout", "-qb", "squashed", "base~1")
+    _git("merge", "-q", "--squash", "base")
+    _git("commit", "-qm", "squashed")
+    _git("checkout", "-q", "stacked")
+    _git("merge", "--no-edit", "-X", "ours", "squashed")
+    assert _changelog() == CORRECT
+    assert report(check_changelog, {}, "CHANGELOG.md") == []
+
+
+def test_a_merge_whose_second_parent_a_shallow_clone_lacks(
+    report: Report, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED)
+    _git("merge", "--no-edit", "base")
+    _git("clone", "-q", "--depth", "1", f"file://{os.getcwd()}", "shallow")
+    monkeypatch.chdir("shallow")
+    assert _changelog() == MISFILED
+    assert report(check_changelog, {}, "CHANGELOG.md") == []
+
+
+def test_a_merged_side_without_the_file(report: Report) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED)
+    _git("merge", "--no-edit", "base")
+    _git("checkout", "-q", "--orphan", "other")
+    _git("rm", "-qf", "CHANGELOG.md")
+    _git("commit", "-q", "--allow-empty", "-m", "x")
+    _git("checkout", "-q", "stacked")
+    _git("merge", "--no-commit", "--allow-unrelated-histories", "other")
+    assert report(check_changelog, {}, "CHANGELOG.md") == []
+
+
+def test_an_entry_head_and_the_merged_side_both_answer_for_is_reported_once(
+    report: Report,
+) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, "# Changelog\n\n" + BASE)
+    _git("merge", "--no-commit", "base")
+    moved = BASE.replace("- First.", "- Stacked.\n- First.")
+    (line,) = report(check_changelog, {"CHANGELOG.md": moved})
+    assert "was under [Unreleased] in HEAD" in line
+
+
+def test_an_entry_a_merge_copied_is_reported_once(report: Report) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED)
+    _git("merge", "--no-commit", "base")
+    copied = MISFILED.replace("## [0.2.0]", "- Stacked.\n\n## [0.2.0]")
+    (line,) = report(check_changelog, {"CHANGELOG.md": copied})
+    assert "is also in [Unreleased]" in line
+
+
+def test_a_merge_in_a_subdirectory(report: Report, monkeypatch: pytest.MonkeyPatch) -> None:
+    report(check_changelog, {"web/a": "", "CHANGELOG.md": ""}, "CHANGELOG.md")
+    _git("init", "-q")
+    monkeypatch.chdir("web")
+    _diverge(BASE, STACKED, BUMPED)
+    _git("merge", "--no-edit", "base")
+    assert len(report(check_changelog, {}, "CHANGELOG.md")) == 1

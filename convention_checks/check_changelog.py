@@ -67,7 +67,12 @@ def _check(file: str) -> Iterator[tuple[int, str]]:
             else:
                 entries[entry] = (name, number)
     yield from _misordered(versions)
-    yield from _since_head(file, text, blocks)
+    since = list(_since_head(file, text, blocks))
+    yield from since
+    reported = {number for number, _ in since}
+    for number, message in _since_merge(file, text, blocks):
+        if number not in reported:
+            yield number, message
 
 
 def _blocks(text: str) -> list[_Block]:
@@ -116,13 +121,8 @@ def _misordered(versions: dict[str, int]) -> Iterator[tuple[int, str]]:
 
 def _since_head(file: str, text: str, blocks: list[_Block]) -> Iterator[tuple[int, str]]:
     """What left [Unreleased] since HEAD without a release to take it."""
-    shown = subprocess.run(
-        ["git", "show", f"HEAD:./{Path(file).as_posix()}"],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
-    before = _blocks(shown.stdout)
+    committed = _git("show", f"HEAD:./{Path(file).as_posix()}")
+    before = _blocks(committed)
     pending = _unreleased(before)
     now = next((block for block in blocks if block[0] == "Unreleased"), None)
     if now is None and any(name == "Unreleased" for name, _, _ in before):
@@ -131,7 +131,7 @@ def _since_head(file: str, text: str, blocks: list[_Block]) -> Iterator[tuple[in
             "HEAD had an [Unreleased] heading and this has none: put '## [Unreleased]' back above "
             "the newest version",
         )
-    if _module_tags(text) - _module_tags(shown.stdout):
+    if _module_tags(text) - _module_tags(committed):
         return
     published = {(name, entry) for name, _, body in before for _, entry in _entries(body)}
     old = {name for name, _, _ in before} - {"Unreleased"}
@@ -154,6 +154,46 @@ def _since_head(file: str, text: str, blocks: list[_Block]) -> Iterator[tuple[in
             "[Unreleased] had entries in HEAD and has none now, and no version was added to hold "
             "them: a merge filed them under a published version. Move them back here",
         )
+
+
+def _since_merge(file: str, text: str, blocks: list[_Block]) -> Iterator[tuple[int, str]]:
+    """What a merge, not a later commit, left under a version the merged side has without it."""
+    path = Path(file).as_posix()
+    under_way = _git("rev-parse", "--quiet", "--verify", "MERGE_HEAD")
+    merged = _git("show", f"{'MERGE_HEAD' if under_way else 'HEAD^2'}:./{path}")
+    if _module_tags(text) - _module_tags(merged):
+        return
+    theirs = _published(_blocks(merged))
+    ours = _published(blocks if under_way else _blocks(_git("show", f"HEAD:./{path}")))
+    waiting = _unreleased(blocks)
+    for name, _, body in blocks:
+        if name not in theirs:
+            continue
+        for number, entry in _entries(body):
+            if entry in theirs[name] | waiting or entry not in ours.get(name, set()):
+                continue
+            yield (
+                number,
+                f"'{entry.splitlines()[0][:70]}' is under [{name}], which the merged side has "
+                "without it. If it is unreleased, the merge filed it there: move it back under "
+                "[Unreleased]. If it corrects that release, restore the merged side's text and "
+                "make the correction in a commit after the merge",
+            )
+
+
+def _git(*arguments: str) -> str:
+    """What git prints, or nothing when it fails."""
+    command = ["git", *arguments]
+    return subprocess.run(command, capture_output=True, encoding="utf-8", check=False).stdout
+
+
+def _published(blocks: list[_Block]) -> dict[str, set[str]]:
+    """The entries under each version."""
+    versions: dict[str, set[str]] = {}
+    for name, _, body in blocks:
+        if name != "Unreleased":
+            versions.setdefault(name, set()).update(entry for _, entry in _entries(body))
+    return versions
 
 
 def _unreleased(blocks: list[_Block]) -> set[str]:
