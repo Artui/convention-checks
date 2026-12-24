@@ -252,21 +252,23 @@ neither by default, so fetch two commits deep:
 ```
 
 The job then reports a pull request whose entry would land under a release its
-target has made. A release made after the job ran is not seen until it runs again.
-It also reports a released entry corrected on the target branch, until the pull
-request is updated.
+target has made. A release made after the job ran is not seen, and running the
+job again checks the same merge again: before you merge the pull request, merge
+the target branch into it locally and run the command above. The job also reports
+a released entry corrected on the target branch, until the pull request is
+updated.
 
-Do not clear a report with GitHub's "Update branch". The update files the entry
-under the release in the pull request itself, and the job then passes with it
-there. Merge the target branch locally, run the command above, and move the entry
-back under `[Unreleased]` before you push.
+Do not clear a report of an unreleased entry with GitHub's "Update branch". The
+update files the entry under the release in the pull request itself, and the job
+then passes with it there. Merge the target branch locally, run the command
+above, and move the entry back under `[Unreleased]` before you push.
 
-It does not see:
+The check does not see:
 
 - a rebase or a squash merge, which record no merged side;
 - a merge whose parents are missing, as in a clone of depth 1;
 - an entry that an earlier merge misfiled, such as an update of the pull request's
-  branch: only the merge that `HEAD` is, or the one in progress, is compared;
+  branch, unless the merge it looks at also shows it;
 - any branch of an octopus merge but the first.
 
 ### Text guards
