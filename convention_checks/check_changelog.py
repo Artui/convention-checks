@@ -157,28 +157,38 @@ def _since_head(file: str, text: str, blocks: list[_Block]) -> Iterator[tuple[in
 
 
 def _since_merge(file: str, text: str, blocks: list[_Block]) -> Iterator[tuple[int, str]]:
-    """What a merge, not a later commit, left under a version the merged side has without it."""
+    """What a merge, not a later commit, left under a version a parent has without it."""
     path = Path(file).as_posix()
     under_way = _git("rev-parse", "--quiet", "--verify", "MERGE_HEAD")
+    first = _git("show", f"{'HEAD' if under_way else 'HEAD^1'}:./{path}")
     merged = _git("show", f"{'MERGE_HEAD' if under_way else 'HEAD^2'}:./{path}")
-    if _module_tags(text) - _module_tags(merged):
-        return
-    theirs = _published(_blocks(merged))
-    ours = _published(blocks if under_way else _blocks(_git("show", f"HEAD:./{path}")))
+    theirs = {} if _module_tags(text) - _module_tags(merged) else _published(_blocks(merged))
+    target = _published(_blocks(first))
+    pending = _unreleased(_blocks(merged))
+    result = _published(blocks if under_way else _blocks(_git("show", f"HEAD:./{path}")))
     waiting = _unreleased(blocks)
     for name, _, body in blocks:
-        if name not in theirs:
-            continue
         for number, entry in _entries(body):
-            if entry in theirs[name] | waiting or entry not in ours.get(name, set()):
+            if entry in waiting or entry not in result.get(name, set()):
                 continue
-            yield (
-                number,
-                f"'{entry.splitlines()[0][:70]}' is under [{name}], which the merged side has "
-                "without it. If it is unreleased, the merge filed it there: move it back under "
-                "[Unreleased]. If it corrects that release, restore the merged side's text and "
-                "make the correction in a commit after the merge",
-            )
+            title = entry.splitlines()[0][:70]
+            if name in theirs and entry not in theirs[name]:
+                yield (
+                    number,
+                    f"'{title}' is under [{name}], which the merged side has "
+                    "without it. If it is unreleased, the merge filed it there: move it back under "
+                    "[Unreleased]. If it corrects that release, restore the merged side's text and "
+                    "make the correction in a commit after the merge",
+                )
+            elif name in target and entry in pending - target[name]:
+                yield (
+                    number,
+                    f"'{title}' is under [{name}], but the merged side has it under [Unreleased] "
+                    f"and the branch it was merged into has [{name}] without it: the merge filed "
+                    "it there. If that version is released, move it back under [Unreleased]. If it "
+                    "is still being prepared and will hold the entry, leave it there and commit "
+                    "with SKIP=check-changelog",
+                )
 
 
 def _git(*arguments: str) -> str:

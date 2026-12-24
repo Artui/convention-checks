@@ -434,3 +434,97 @@ def test_a_merge_in_a_subdirectory(report: Report, monkeypatch: pytest.MonkeyPat
     _diverge(BASE, STACKED, BUMPED)
     _git("merge", "--no-edit", "base")
     assert len(report(check_changelog, {}, "CHANGELOG.md")) == 1
+
+
+@pytest.mark.parametrize("merge", [["--no-commit"], ["--no-edit"]])
+def test_an_entry_of_the_merged_branch_filed_under_a_version_the_target_made(
+    report: Report, merge: list[str]
+) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED)
+    _git("checkout", "-q", "base")
+    _git("merge", *merge, "stacked")
+    assert _changelog() == MISFILED
+    lines = report(check_changelog, {}, "CHANGELOG.md")
+    assert len(lines) == 1
+    assert lines[0].startswith("CHANGELOG.md:6: '- Stacked.' is under [0.2.0], but the merged side")
+    assert "If that version is released, move it back under [Unreleased]" in lines[0]
+    assert "If it is still being prepared and will hold the entry, leave it there" in lines[0]
+    assert report(check_changelog, {"CHANGELOG.md": CORRECT}) == []
+
+
+@pytest.mark.parametrize("merge", [["--no-commit"], ["--no-edit"]])
+@pytest.mark.parametrize(
+    ("base", "stacked", "bumped"),
+    [
+        pytest.param(
+            BASE,
+            BASE.replace("- First.", "- First, reworded."),
+            BUMPED,
+            id="the branch corrects a released entry",
+        ),
+        pytest.param(
+            BASE,
+            BASE.replace("- First.", "- First.\n- Forgotten."),
+            BUMPED,
+            id="the branch adds to a release",
+        ),
+        pytest.param(BASE, BUMPED, "# Changelog\n\n" + BASE, id="the branch made the release"),
+        pytest.param(
+            BASE.replace("- Base.", "### Added\n\n- Base.\n\n### Fixed\n\n- Fix."),
+            BASE.replace("- Base.", "- Stacked.\n\n### Added\n\n- Base.\n\n### Fixed\n\n- Fix."),
+            BASE.replace("- Base.", "### Added\n\n- Base.\n\n## [0.2.0]\n\n### Fixed\n\n- Fix."),
+            id="the entry stays unreleased",
+        ),
+    ],
+)
+def test_a_merge_into_the_target_that_misfiles_nothing(
+    report: Report, merge: list[str], base: str, stacked: str, bumped: str
+) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(base, stacked, bumped)
+    _git("checkout", "-q", "base")
+    _git("merge", *merge, "stacked")
+    assert report(check_changelog, {}, "CHANGELOG.md") == []
+
+
+def test_a_module_tag_of_the_target_does_not_hide_a_misfiled_entry(report: Report) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED + "\n## Adapters\n\n`web/v0.2.0` ships it.\n")
+    _git("checkout", "-q", "base")
+    _git("merge", "--no-edit", "stacked")
+    (line,) = report(check_changelog, {}, "CHANGELOG.md")
+    assert "'- Stacked.' is under [0.2.0]" in line
+
+
+def test_an_entry_both_parents_answer_for_is_reported_once(report: Report) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, "# Changelog\n\n" + BASE)
+    _git("checkout", "-q", "base")
+    _git("merge", "--no-commit", "stacked")
+    _commit(BASE.replace("- First.", "- Stacked.\n- First."))
+    (line,) = report(check_changelog, {}, "CHANGELOG.md")
+    assert line.startswith("CHANGELOG.md:7: '- Stacked.' is under [0.1.0]")
+
+
+def test_an_entry_filed_in_the_commit_after_a_merge(report: Report) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED)
+    _git("checkout", "-q", "base")
+    _git("merge", "--no-commit", "stacked")
+    _commit(BUMPED)
+    assert report(check_changelog, {"CHANGELOG.md": MISFILED}) == []
+
+
+@pytest.mark.parametrize("depth", ["1", "2"])
+def test_a_target_merge_in_a_shallow_clone(
+    report: Report, monkeypatch: pytest.MonkeyPatch, depth: str
+) -> None:
+    report(check_changelog, {"CHANGELOG.md": ""})
+    _diverge(BASE, STACKED, BUMPED)
+    _git("checkout", "-q", "base")
+    _git("merge", "--no-edit", "stacked")
+    _git("clone", "-q", "--depth", depth, f"file://{os.getcwd()}", "shallow")
+    monkeypatch.chdir("shallow")
+    assert _changelog() == MISFILED
+    assert len(report(check_changelog, {}, "CHANGELOG.md")) == int(depth) - 1
