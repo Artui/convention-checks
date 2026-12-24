@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-24
+
 `check-changelog` reports more than it did. When it reports an entry that the
 merged side has under `[Unreleased]`, move the entry back there if the version it
 is under is released. If that version is still being prepared and will hold the
@@ -111,7 +113,8 @@ Some hooks report more than they did. When you raise `rev`:
 - The Python hooks fail when they are given no file, and report a file they
   cannot parse, so neither reads as a pass.
 
-[Unreleased]: https://github.com/Artui/convention-checks/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Artui/convention-checks/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Artui/convention-checks/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Artui/convention-checks/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Artui/convention-checks/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Artui/convention-checks/compare/v0.1.0...v0.2.0

@@ -3,7 +3,7 @@ name = "convention-checks"
 # Released as a git tag, not a distribution: ``release.yml`` tags ``vX.Y.Z`` and
 # creates the GitHub Release when this moves past the newest tag. Consumers pin
 # the tag in their ``.pre-commit-config.yaml``, and pre-commit builds it there.
-version = "0.4.0"
+version = "0.5.0"
 description = "Shared pre-commit hooks: comment budget, one export per file, pinned actions, changelog structure and text guards."
 readme = "README.md"
 license = "MIT"
@@ -78,7 +78,7 @@ python-version = "3.10"
 # bump-my-version drives `make release-bump`: it rewrites the version above and
 # promotes the CHANGELOG [Unreleased] block under a new dated heading.
 [tool.bumpversion]
-current_version = "0.4.0"
+current_version = "0.5.0"
 allow_dirty = false
 commit = false
 tag = false
