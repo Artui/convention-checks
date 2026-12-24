@@ -216,8 +216,8 @@ In a repository that releases several modules, a new `module/vX.Y.Z` tag under
 that commit, and the last one is off while the file has a tag that the merged side
 lacks.
 
-Of the three before the last, only the `[Unreleased]` one sees an entry reworded
-as it moves.
+Of the three before the last, only the one for an emptied `[Unreleased]` sees an
+entry reworded as it moves.
 
 Those three compare with `HEAD`, so they work at commit time. In CI the file is
 `HEAD`, and they cannot fail.
@@ -225,8 +225,8 @@ Those three compare with `HEAD`, so they work at commit time. In CI the file is
 The last one compares with `MERGE_HEAD` while a merge is in progress, and with
 the second parent when `HEAD` is a merge commit. A merge without a conflict does
 not run git's `pre-commit` hook. It runs `pre-merge-commit`, but before git records
-the merged side, so there the check has nothing to compare with and passes. After
-merging a branch that made a release, run it by hand:
+the merged side, so there the check cannot see that merge. After merging a branch
+that made a release, run it by hand:
 
 ```bash
 pre-commit run check-changelog --all-files
