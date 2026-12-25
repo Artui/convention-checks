@@ -42,7 +42,7 @@ jobs:
       fail-fast: false
       matrix:
         # The hooks run on whatever Python a consumer's pre-commit has. The suite
-        # includes a build of the package by pre-commit on each of these.
+        # includes a build of the package by pre-commit for each of these.
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -25,6 +25,14 @@ GLYPHS = [
 ]
 TWO = "def one(): ...\n\n\ndef two(): ...\n"
 SIGNAL = "from django.dispatch import receiver\n"
+# pre-commit is locked for 3.11 and later, so on 3.10 it runs there and builds the hooks for 3.10.
+PYTHON = f"python3.{sys.version_info.minor}"
+NEWER = ["uv", "run", "--project", str(ROOT), "--isolated", "--locked", "--only-group", "dev"]
+PRE_COMMIT = (
+    [*NEWER, "--python", "3.11", "pre-commit"]
+    if sys.version_info < (3, 11)
+    else [sys.executable, "-m", "pre_commit"]
+)
 Run = Callable[..., tuple[int, dict[str, str]]]
 
 
@@ -65,9 +73,10 @@ def pre_commit(tmp_path_factory: pytest.TempPathFactory) -> Run:
             (consumer / name).write_text(text, encoding="utf-8")
             (consumer / name).chmod(0o755 if text.startswith("#!") else 0o644)
         repo = {"repo": str(source), "rev": rev, "hooks": list(hooks)}
-        (consumer / ".pre-commit-config.yaml").write_text(yaml.safe_dump({"repos": [repo]}))
+        config = {"default_language_version": {"python": PYTHON}, "repos": [repo]}
+        (consumer / ".pre-commit-config.yaml").write_text(yaml.safe_dump(config))
         _commit(consumer, env)
-        command = [sys.executable, "-m", "pre_commit", "run", "--all-files", "--verbose"]
+        command = [*PRE_COMMIT, "run", "--all-files", "--verbose"]
         done = subprocess.run(
             [*command, "--color=never"], cwd=consumer, env=env, capture_output=True
         )
@@ -78,6 +87,14 @@ def pre_commit(tmp_path_factory: pytest.TempPathFactory) -> Run:
         return done.returncode, {name: f"{title}\n{body}" for title, name, body in results}
 
     return run
+
+
+def test_the_hooks_are_built_for_the_python_under_test(
+    pre_commit: Run, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    pre_commit({"CHANGELOG.md": "## [0.1.0]\n"}, {"id": "check-changelog"})
+    built = tmp_path_factory.getbasetemp().glob("cache*/repo*/py_env-*/lib/*/site-packages")
+    assert {path.parent.name for path in built} == {PYTHON}
 
 
 def test_every_hook_fails_on_a_bad_file(pre_commit: Run) -> None:

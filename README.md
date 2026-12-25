@@ -12,7 +12,7 @@ Add the repository to `.pre-commit-config.yaml` with the hooks you want:
 ```yaml
 repos:
   - repo: https://github.com/Artui/convention-checks
-    rev: v0.4.0
+    rev: v0.5.0
     hooks:
       - id: comment-budget
       - id: one-export
@@ -209,41 +209,66 @@ reports:
   `HEAD` already had;
 - `[Unreleased]` with entries in `HEAD` and none now, when no version was added;
 - after a merge, an entry under a version that the merged side has without that
-  entry.
+  entry;
+- after a merge, an entry that the merged side has under `[Unreleased]`, now under
+  a version that the branch it was merged into has without that entry.
 
 In a repository that releases several modules, a new `module/vX.Y.Z` tag under
-`## Adapters` counts as a release. The two checks above the last do not fail on
-that commit, and the last one is off while the file has a tag that the merged side
-lacks.
+`## Adapters` counts as a release. The two checks for an entry that left
+`[Unreleased]` do not fail on that commit, and the first of the two for a merge is
+off while the file has a tag that the merged side lacks.
 
-Of the three before the last, only the one for an emptied `[Unreleased]` sees an
-entry reworded as it moves.
-
-Those three compare with `HEAD`, so they work at commit time. In CI the file is
+Of the three that compare with `HEAD`, only the one for an emptied `[Unreleased]`
+sees an entry reworded as it moves. They work at commit time. In CI the file is
 `HEAD`, and they cannot fail.
 
-The last one compares with `MERGE_HEAD` while a merge is in progress, and with
-the second parent when `HEAD` is a merge commit. A merge without a conflict does
-not run git's `pre-commit` hook. It runs `pre-merge-commit`, but before git records
-the merged side, so there the check cannot see that merge. After merging a branch
-that made a release, run it by hand:
+The last two are for a merge. While one is in progress they compare with `HEAD`
+and `MERGE_HEAD`, and when `HEAD` is a merge commit, with its two parents. A merge
+without a conflict does not run git's `pre-commit` hook. It runs
+`pre-merge-commit`, but before git records the merged side, so there the check
+cannot see that merge. After a merge, run it by hand:
 
 ```bash
 pre-commit run check-changelog --all-files
 ```
 
-It cannot tell unreleased work from a released entry that one side corrected, so
-it reports both, and the message says what to do for each. In a pull request job
-that fetches the second parent, `HEAD` is the merge GitHub made and that parent is
-the pull request, so a released entry corrected on the target branch is reported
-until the pull request is updated.
+The first of the two cannot tell unreleased work from a released entry that one
+side corrected, so it reports both, and the message says what to do for each.
 
-It does not see:
+The second leaves alone a branch that corrects a released entry. It cannot tell a
+released version from one still being prepared, so it also reports an entry that
+`main` brings into a release branch, under the version that branch is making. If
+that release will hold the entry, leave it there. The report ends with the next
+commit, and `SKIP=check-changelog` commits a merge that is still in progress.
+
+In a pull request job, `HEAD` is the merge GitHub made of the pull request into its
+target. The two checks need both parents of it, and `actions/checkout` fetches
+neither by default, so fetch two commits deep:
+
+```yaml
+      - uses: actions/checkout@<commit SHA> # vX.Y.Z
+        with:
+          fetch-depth: 2
+```
+
+The job then reports a pull request whose entry would land under a release its
+target has made. A release made after the job ran is not seen, and running the
+job again checks the same merge again: before you merge the pull request, merge
+the target branch into it locally and run the command above. The job also reports
+a released entry corrected on the target branch, until the pull request is
+updated.
+
+Do not clear a report of an unreleased entry with GitHub's "Update branch". The
+update files the entry under the release in the pull request itself, and the job
+then passes with it there. Merge the target branch locally, run the command
+above, and move the entry back under `[Unreleased]` before you push.
+
+The check does not see:
 
 - a rebase or a squash merge, which record no merged side;
-- a merge whose second parent is missing, as in a clone of depth 1;
-- an entry of the merged branch filed under a release of the branch it was merged
-  into, such as a pull request that is behind a release;
+- a merge whose parents are missing, as in a clone of depth 1;
+- an entry that an earlier merge misfiled, such as an update of the pull request's
+  branch, unless the merge it looks at also shows it;
 - any branch of an octopus merge but the first.
 
 ### Text guards
